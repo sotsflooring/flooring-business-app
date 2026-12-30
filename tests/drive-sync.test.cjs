@@ -302,3 +302,17 @@ test('a malformed photo reports incomplete attachments while later valid photos 
   await assert.rejects(drive.syncProjectAttachments({projects:[{id:'job-1',title:'Test',photos:{before:photos}}]}),error=>error.name==='ATTACHMENTS_INCOMPLETE'&&error.failed===1&&error.uploaded===1);
   assert.equal(uploaded,1);
 });
+
+
+test('project-linked change orders, warranties, reminders, and callback photos validate for Drive snapshots', () => {
+  const data = workspace('Workflow job', 'workflow-job');
+  data.projects[0].changeOrders = [{ id: 'co-1', addedWork: 'Extra stair trim', materials: 'Oak reducer', revisedPrice: 240, revisedTiming: '2026-12-31', status: 'Pending' }];
+  data.projects[0].warranties = [{ id: 'w-1', productDetails: 'LVP · model A', installDate: '2026-12-20', careInfo: 'Dry mop', issue: 'Loose plank', followupStatus: 'Open' }];
+  data.projects[0].followups = [{ id: 'f-1', kind: 'review', dueDate: '2027-01-02', status: 'pending' }];
+  data.projects[0].photos = { callback: [{ id: 'issue-photo', dataUrl: 'data:image/jpeg;base64,c3ludGhldGlj' }] };
+  const snapshot = { format: 1, appId: APP_ID, id: 'workflow-snapshot', parents: [], createdAt: new Date().toISOString(), dataHash: 'a'.repeat(64), data };
+  assert.equal(validSnapshot(snapshot), true);
+  const malformed = structuredClone(snapshot);
+  malformed.data.projects[0].changeOrders[0].status = 'Approved without approval';
+  assert.equal(validSnapshot(malformed), false);
+});

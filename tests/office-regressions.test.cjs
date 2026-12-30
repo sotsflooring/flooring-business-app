@@ -6,6 +6,7 @@ const path = require('node:path');
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const styles = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+const driveSync = fs.readFileSync(path.join(__dirname, '..', 'drive-sync.js'), 'utf8');
 
 test('projects allow an unset client and payer without deriving a client from a partner', () => {
   const saveDialog = app.slice(app.indexOf('function saveDialog'), app.indexOf('function deleteThing'));
@@ -101,4 +102,49 @@ test('Drive folders and project-stage attachment sync are app scoped', () => {
   assert.match(app, /syncProjectAttachments\(db\)/);
   assert.match(app, /organizeSnapshots\(\)/);
   assert.match(html, /drive-folders-20261230/);
+});
+
+
+test('change orders require explicit customer approval before revised project totals apply', () => {
+  assert.match(app, /Add pending change order/);
+  assert.match(app, /Record customer approval/);
+  assert.match(app, /customer approved this change order/);
+  assert.match(app, /p\.contractAmount=Number\(order\.revisedPrice\);p\.plannedDate=order\.revisedTiming/);
+  assert.match(app, /Extra work is not approved or included in the project totals yet/);
+});
+
+test('warranty callback records and issue photos are attached to existing project records', () => {
+  assert.match(app, /WARRANTY & CALLBACKS/);
+  assert.match(app, /productDetails,installDate,careInfo,issue,notes,followupStatus/);
+  assert.match(app, /data-warranty-photo/);
+  assert.match(app, /photo\.warrantyId=warrantyId/);
+  assert.match(app, /key:'callback',label:'Warranty \/ callback'/);
+  assert.match(driveSync, /callback:'07 - Warranty & callback'/);
+});
+
+test('Overview collections snapshot shows deposits, payments, due dates, balances, and margins', () => {
+  assert.match(html, /id="collectionsSnapshot"/);
+  assert.match(app, /renderCollectionsSnapshot/);
+  assert.match(app, /depositAmount/);
+  assert.match(app, /balanceDueDate/);
+  assert.match(app, /Actual margin/);
+});
+
+test('walkthrough completion creates only manual review and referral reminders', () => {
+  assert.match(app, /stepKey==='walkthrough'.*p\.followups\.push/);
+  assert.match(app, /Send it manually/);
+  assert.match(app, /No messages are sent automatically/);
+  assert.match(app, /data-reminder-done/);
+});
+
+
+test('financial and approval guards preserve unknowns and prevent stale customer approval', () => {
+  assert.match(app, /balance=contract!==null&&received!==null/);
+  assert.match(app, /unknownBalances/);
+  assert.match(app, /obj\.depositAmount>obj\.amountPaid/);
+  assert.match(app, /p\.changeOrders\.some\(x=>x\.status==='Pending'\)/);
+  assert.match(app, /Project price or date changed since this order was prepared/);
+  assert.match(app, /order\.approvalEvidence=approvalEvidence/);
+  assert.match(app, /createWalkthroughReminders/);
+  assert.match(styles, /body\.print-closeout \.project-workflow-section\{display:none!important\}/);
 });

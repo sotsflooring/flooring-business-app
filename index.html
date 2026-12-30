@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=office-integrated-workflows-20261230">
+  <link rel="stylesheet" href="styles.css?v=office-integrated-workflows-20261230-v2">
 </head>
 <body class="pin-locked">
   <section id="pinGate" class="pin-gate" aria-labelledby="pinTitle" aria-describedby="pinHint">
@@ -67,6 +67,7 @@
         <section class="view active" id="view-overview">
           <div class="page-heading"><div><p class="eyebrow">FLOORS BUILT ON THE ROCK</p><h1>Good morning, Nick.</h1><p class="subhead">A clear view of the jobs, people, and next steps moving your flooring business forward.</p></div><button class="btn btn-outline" data-action="new-contact">＋ Add contact</button></div>
           <div class="metric-grid" id="overviewMetrics"></div>
+          <section class="card collections-card"><div class="card-head"><div><p class="eyebrow">COLLECTIONS & JOB MARGIN</p><h2>Open balances and cash received</h2></div><button class="text-btn" data-go="projects">Open projects ↗</button></div><div id="collectionsSnapshot"></div></section>
           <section class="card action-queue-card"><div class="card-head"><div><p class="eyebrow">NEXT ACTIONS</p><h2>Leads & jobs to move forward</h2></div><span class="action-queue-count" id="actionQueueCount">0 overdue · 0 need a date</span></div><div id="actionQueue" class="action-queue"></div></section>
           <div class="dashboard-grid">
             <section class="card schedule-card"><div class="card-head"><div><p class="eyebrow">UP NEXT</p><h2>Today’s schedule</h2></div><button class="text-btn" data-go="schedule">View schedule ↗</button></div><div id="todaySchedule" class="agenda-list"></div></section>
@@ -151,14 +152,14 @@
   </div>
   <div class="toast" id="toast" role="status"></div>
   <dialog id="appDialog" class="app-dialog"><form id="dialogForm" method="dialog"><div class="dialog-head"><div><p class="eyebrow" id="dialogEyebrow">WORKSPACE</p><h2 id="dialogTitle">Add new</h2></div><button type="button" class="close-dialog" id="closeDialog" aria-label="Close">×</button></div><div id="dialogFields" class="dialog-fields"></div><div class="dialog-actions"><button type="button" class="btn btn-outline" id="cancelDialog">Cancel</button><button type="submit" class="btn btn-gold" id="saveDialog">Save</button></div></form></dialog>
-  <dialog id="photosDialog" class="photo-dialog" aria-labelledby="photoDialogTitle"><div class="photo-dialog-head"><div><p class="eyebrow">PROJECT PHOTO LOG</p><h2 id="photoDialogTitle">Project photos</h2><p>Keep a visual record of the work from start to finish.</p></div><button type="button" class="close-dialog" id="closePhotosDialog" aria-label="Close project photos">×</button></div><p class="photo-storage-note">Up to four photos per work stage. Checklist updates, notes, and before/after photos share one job timeline and sync with your workspace.</p><div id="projectPhotoGallery" class="project-photo-gallery"></div><div class="photo-dialog-foot"><span>Project records and attachments sync automatically to their app folders in Google Drive when connected.</span><button type="button" class="btn btn-gold btn-small" id="closePhotosDone">Done</button></div></dialog>
+  <dialog id="photosDialog" class="photo-dialog" aria-labelledby="photoDialogTitle"><div class="photo-dialog-head"><div><p class="eyebrow">PROJECT PHOTO LOG</p><h2 id="photoDialogTitle">Project photos</h2><p>Keep a visual record of the work from start to finish.</p></div><button type="button" class="close-dialog" id="closePhotosDialog" aria-label="Close project photos">×</button></div><p class="photo-storage-note">Up to four photos per work stage or callback issue. Checklist updates, notes, and project photos share one job timeline and sync with your workspace.</p><div id="projectPhotoGallery" class="project-photo-gallery"></div><div class="photo-dialog-foot"><span>Project records and attachments sync automatically to their app folders in Google Drive when connected.</span><button type="button" class="btn btn-gold btn-small" id="closePhotosDone">Done</button></div></dialog>
   <dialog id="driveChoiceDialog" class="app-dialog" aria-labelledby="driveChoiceTitle"><form method="dialog"><div class="dialog-head"><div><p class="eyebrow">GOOGLE DRIVE SYNC</p><h2 id="driveChoiceTitle">Choose a workspace</h2></div><button type="button" class="close-dialog" data-close-drive-dialog aria-label="Close">×</button></div><div class="dialog-fields"><p>This browser and Google Drive contain different workspace data, such as records, pricing, or settings. Neither copy has been changed. Choose which data should become active; the other copy will remain in Drive history.</p><div class="drive-choice-buttons"><button class="btn btn-outline" type="button" data-drive-choice="local">Keep this device’s workspace</button><button class="btn btn-gold" type="button" data-drive-choice="remote">Use the Drive workspace</button></div><p class="fine-print">The selected copy becomes active only after both versions are safely represented by immutable Drive snapshots.</p></div></form></dialog>
   <dialog id="driveConflictDialog" class="app-dialog" aria-labelledby="driveConflictTitle"><form method="dialog"><div class="dialog-head"><div><p class="eyebrow">CONFLICT · NO SNAPSHOTS DELETED</p><h2 id="driveConflictTitle">Resolve sync branches</h2></div><button type="button" class="close-dialog" data-close-drive-dialog aria-label="Close">×</button></div><div class="dialog-fields"><p>Multiple versions were saved from different devices. The app cannot safely merge records automatically. Choose which workspace to use going forward. Every previous snapshot remains in Drive history.</p><div class="drive-choice-buttons"><button class="btn btn-outline" type="button" data-drive-choice="local">Use this device’s workspace</button><button class="btn btn-gold" type="button" data-drive-choice="remote">Use newest Drive workspace</button></div><p class="fine-print">The unselected version is preserved in Drive as a backup. You can also export a JSON backup before deciding.</p></div></form></dialog>
   <script src="access-gate.js"></script>
   <script src="pricing-data.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer data-google-identity></script>
   <script src="drive-config.js"></script>
-  <script src="drive-sync.js?v=office-drive-folders-20261230"></script>
-  <script src="app.js?v=office-workflows-drive-folders-20261230"></script>
+  <script src="drive-sync.js?v=office-drive-folders-20261230-v2"></script>
+  <script src="app.js?v=office-workflows-drive-folders-20261230-v2"></script>
 </body>
 </html>

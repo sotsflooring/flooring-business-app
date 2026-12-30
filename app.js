@@ -63,7 +63,7 @@
   let activePhotoProjectId = '';
   let selectedLayoutProject = '';
   let toastTimer;
-  const save = () => {try{const stored=localStorage.getItem(STORE_KEY)||'';if(stored!==lastPersistedSnapshot){if(currentDialog&&$('#appDialog')?.open)currentDialog.conflict=true;try{const latest=JSON.parse(stored);if(latest&&Array.isArray(latest.projects)&&Array.isArray(latest.contacts)){db=latest;if(!Array.isArray(db.inventory))db.inventory=[];lastPersistedSnapshot=stored;renderAll();if(lastEstimate)renderEstimateResult();toast('Another tab saved first. Reopen the record and enter your changes again.');return false;}}catch{}toast('Workspace changed in another tab. Reload before saving.');return false;}const snapshot=JSON.stringify(db);localStorage.setItem(STORE_KEY,snapshot);lastPersistedSnapshot=snapshot;return true;}catch{try{db=lastPersistedSnapshot?JSON.parse(lastPersistedSnapshot):initialData();}catch{db=initialData();}if(!Array.isArray(db.inventory))db.inventory=[];toast('Browser storage is full. The change was not saved. Remove photos or export a backup before adding more.');renderAll();if(lastEstimate)renderEstimateResult();return false;}};
+  const save = () => {try{const stored=localStorage.getItem(STORE_KEY)||'';if(stored!==lastPersistedSnapshot){if(currentDialog&&$('#appDialog')?.open)currentDialog.conflict=true;try{const latest=JSON.parse(stored);if(latest&&Array.isArray(latest.projects)&&Array.isArray(latest.contacts)){db=latest;if(!Array.isArray(db.inventory))db.inventory=[];lastPersistedSnapshot=stored;renderAll();if(lastEstimate)renderEstimateResult();toast('Another tab saved first. Reopen the record and enter your changes again.');return false;}}catch{}toast('Workspace changed in another tab. Reload before saving.');return false;}const snapshot=JSON.stringify(db);localStorage.setItem(STORE_KEY,snapshot);lastPersistedSnapshot=snapshot;scheduleDrivePoll(250);return true;}catch{try{db=lastPersistedSnapshot?JSON.parse(lastPersistedSnapshot):initialData();}catch{db=initialData();}if(!Array.isArray(db.inventory))db.inventory=[];toast('Browser storage is full. The change was not saved. Remove photos or export a backup before adding more.');renderAll();if(lastEstimate)renderEstimateResult();return false;}};
   const toast = msg => { const el=$('#toast'); el.textContent=msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),2600); };
   const material = id => db.materials.find(x=>x.id===id) || db.materials[0];
   const project = id => db.projects.find(x=>x.id===id);
@@ -766,9 +766,10 @@
 
   const DRIVE_STATE_KEY='sots-flooring-drive-sync-v1';
   let savedDriveState={};try{savedDriveState=JSON.parse(localStorage.getItem(DRIVE_STATE_KEY)||'{}')||{};}catch{}
-  let driveEngine=null,driveToken='',driveTokenExpires=0,driveTokenClient=null,driveTokenPending=null,driveScriptPromise=null,driveObservedSnapshot=localStorage.getItem(STORE_KEY)||'',drivePollTimer=0,driveSyncPromise=null,driveSyncRequested=false,driveExpiryTimer=0;
+  let driveEngine=null,driveToken='',driveTokenExpires=0,driveTokenClient=null,driveTokenPending=null,driveScriptPromise=null,driveObservedSnapshot=localStorage.getItem(STORE_KEY)||'',drivePollTimer=0,driveSyncPromise=null,driveSyncRequested=false,driveExpiryTimer=0,driveSilentAuthAttemptAt=0;
   function persistDriveState(){try{localStorage.setItem(DRIVE_STATE_KEY,JSON.stringify(savedDriveState));}catch{}}
   function paintDriveStatus(kind,message){
+    if(kind==='synced')message=`${message} Auto-sync is on.`;
     const box=$('.drive-storage-note');box.dataset.state=kind;$('#driveStatusTitle').textContent=kind==='synced'?'Google Drive connected':kind==='syncing'?'Syncing to Drive…':kind==='connecting'?'Connecting to Google…':kind==='loading'?'Loading Google sign-in…':kind==='offline'?'Offline · local only':kind==='conflict'?'Sync needs your choice':kind==='choice'?'Choose a workspace':kind==='error'?'Drive sync paused':kind==='reauth'?'Reconnect Google Drive':kind==='waiting'?'Drive changes waiting':kind==='disconnected'?'Local workspace':'Workspace status';
     $('#driveStatus').textContent=message;const connected=!!savedDriveState.accountId;$('#driveConnect').hidden=false;$('#driveConnect').textContent=connected?'Reconnect Google Drive':'Connect Google Drive';$('#driveSyncNow').hidden=!connected;$('#driveDisconnect').hidden=!connected;$('#driveResolve').hidden=!['conflict','choice'].includes(kind);
     savedDriveState.lastStatus={kind,message,at:new Date().toISOString()};persistDriveState();
@@ -805,7 +806,8 @@
   async function runDriveSyncOnce({interactive=false}={}){
     if(!navigator.onLine){paintDriveStatus('offline','No internet connection. Your workspace remains saved in this browser.');return;}
     if(!savedDriveState.accountId){paintDriveStatus('disconnected','Saved in this browser · Google Drive not connected');return;}
-    if(interactive){try{await requestGoogleToken('');}catch(error){paintDriveStatus('reauth',`${error.message} Your local changes remain saved.`);return;}}
+    if(interactive){try{await requestGoogleToken('');driveSilentAuthAttemptAt=0;}catch(error){paintDriveStatus('reauth',`${error.message} Your local changes remain saved.`);return;}}
+    else if(!driveToken||driveTokenExpires<Date.now()+30000){if(Date.now()-driveSilentAuthAttemptAt<45000){paintDriveStatus('reauth',`Reconnect Google Drive to sync ${savedDriveState.email||'your account'}. Local changes remain saved.`);return;}driveSilentAuthAttemptAt=Date.now();try{await requestGoogleToken('none');driveSilentAuthAttemptAt=0;}catch(error){paintDriveStatus('reauth',`Reconnect Google Drive to sync ${savedDriveState.email||'your account'}. Local changes remain saved.`);return;}}
     if(!driveToken||driveTokenExpires<Date.now()+30000){paintDriveStatus('reauth',`Reconnect Google Drive to sync ${savedDriveState.email||'your account'}. Local changes remain saved.`);return;}
     try{
       const identity=await identifyGoogleAccount();if(identity.accountId!==savedDriveState.accountId){driveToken='';driveTokenExpires=0;paintDriveStatus('error',`Signed-in Google account does not match the connected account (${savedDriveState.email}). No Drive data was read or changed. Disconnect first to switch accounts.`);return;}
@@ -838,9 +840,9 @@
   window.addEventListener('online',()=>{if(savedDriveState.accountId)runDriveSync();});
   window.addEventListener('offline',()=>{if(savedDriveState.accountId)paintDriveStatus('offline','Offline. Local changes remain saved and will be checked after reconnecting.');});
   const startupDriveStatus=SotsDriveSync.restoredUiStatus(savedDriveState);paintDriveStatus(startupDriveStatus.kind,startupDriveStatus.message);
-  ensureGoogleScript().catch(()=>{});
+  ensureGoogleScript().then(()=>{if(savedDriveState.accountId)runDriveSync();}).catch(()=>{});
   setInterval(scheduleDrivePoll,1200);
-  setInterval(()=>{if(savedDriveState.accountId&&driveToken&&driveTokenExpires>Date.now()+30000&&document.visibilityState==='visible'&&!['choice','conflict'].includes(savedDriveState.lastStatus?.kind))runDriveSync();},60000);
+  setInterval(()=>{if(savedDriveState.accountId&&document.visibilityState==='visible'&&!['choice','conflict'].includes(savedDriveState.lastStatus?.kind))runDriveSync();},60000);
 
   window.addEventListener('storage',event=>{
     if(event.key===DRIVE_STATE_KEY&&event.newValue){try{const shared=JSON.parse(event.newValue);if(shared?.accountId){savedDriveState={...savedDriveState,...shared};if(driveEngine?.state.accountId===shared.accountId){driveEngine.state.baseId=shared.baseId||'';driveEngine.state.baseHash=shared.baseHash||'';}}}catch{}return;}

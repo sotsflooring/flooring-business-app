@@ -44,7 +44,7 @@ test('linked project context is shown in partners and linked schedule events wit
 });
 
 test('modified app script is cache-busted', () => {
-  assert.match(html, /app\.js\?v=office-delete-controls-20261230/);
+  assert.match(html, /app\.js\?v=office-auto-drive-sync-20261230/);
   assert.match(html, /styles\.css\?v=office-delete-controls-20261230/);
 });
 
@@ -61,4 +61,11 @@ test('delete controls cover every requested record type and preserve cross-page 
   assert.match(app, /Delete all layouts/);
   assert.match(app, /Delete project/);
   assert.match(app, /Delete estimate/);
+});
+
+test('Drive sync automatically checks successful saves and restores authorization silently', () => {
+  assert.match(app, /lastPersistedSnapshot=snapshot;scheduleDrivePoll\(250\);return true/);
+  assert.match(app, /requestGoogleToken\('none'\)/);
+  assert.match(app, /ensureGoogleScript\(\)\.then\(\(\)=>\{if\(savedDriveState\.accountId\)runDriveSync\(\);\}\)/);
+  assert.match(app, /savedDriveState\.accountId&&document\.visibilityState==='visible'.*runDriveSync\(\)/);
 });

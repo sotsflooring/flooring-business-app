@@ -12,7 +12,8 @@ After entering the PIN, add your contacts and projects. Use **Backup / export** 
 
 - Add and edit projects, clients, leads, partner contacts, calendar events, and room measurements.
 - Calculate room area from length × width and print the layout.
-- Get a material recommendation from room conditions, then choose or change the product, unit price, waste allowance, accessories, removal, trim, and material payer.
+- Get a material recommendation from room conditions, then choose or change the product, unit price, waste allowance, removal, trim, payer, and a flooring-specific install-supplies package. The package suggests items such as underlayment, carpet pad and tack strip, or tile mortar, grout, spacers, and substrate materials.
+- Edit or remove suggested supply lines. Conditional lines are shown with a $0 placeholder until you confirm that the job needs them and enter the measured quantity and current price. Tile-bag quantities and the carpet perimeter are planning allowances; verify product coverage and site measurements.
 - See and edit material, labor, and removal line items; add custom materials; save or print estimates.
 - Open online Home Depot, Lowe’s, or Menards searches and a local map/store search near the project town.
 - Draft an email in the device’s email app and keep manual communication notes in the website.
@@ -23,7 +24,7 @@ The uploaded partner sheet provides installation and tear-out labor ranges. The 
 
 Current material defaults are LVP $2.64, laminate $1.94, engineered hardwood $5.23, solid hardwood $4.50, carpet $3.84, sheet vinyl $1.14, ceramic tile $1.44, porcelain tile $2.02, underlayment $0.34, and carpet pad $0.40 per sq ft; transitions/trim are $3.15 per linear ft. The source-backed benchmark evidence and direct product links are stored in `pricing-data.js` and shown in the website.
 
-These figures are planning midpoints from a limited set of observed product listings or published regional price ranges—not statistical Michigan statewide averages. Some evidence is Michigan-specific; other linked examples are national retailer listings accessible to Michigan shoppers. Product specs, store, tax, and stock change prices; confirm the exact local product and current price before quoting or ordering. Tile thinset/grout is not priced into tile estimates because a reliable comparable material benchmark was not established; add it as a custom line and enter the current price.
+These figures are planning midpoints from a limited set of observed product listings or published regional price ranges—not statistical Michigan statewide averages. Some evidence is Michigan-specific; other linked examples are national retailer listings accessible to Michigan shoppers. Product specs, store, tax, and stock change prices; confirm the exact local product and current price before quoting or ordering. Tile thinset, grout, spacers, and conditional substrate materials are automatically suggested in tile estimates, but are not pre-priced; enter current prices and adjust quantity for the selected product, tile size, joint, and subfloor.
 
 ## Storage and integrations
 

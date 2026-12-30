@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=homedepot-return-import-20261229">
+  <link rel="stylesheet" href="styles.css?v=job-supplies-inventory-20261230">
 </head>
 <body class="pin-locked">
   <section id="pinGate" class="pin-gate" aria-labelledby="pinTitle" aria-describedby="pinHint">
@@ -40,6 +40,7 @@
         <button class="nav-item" data-view="partners"><span class="nav-ico">◇</span>Partners</button>
         <button class="nav-item" data-view="schedule"><span class="nav-ico">▣</span>Schedule</button>
         <button class="nav-item" data-view="estimates"><span class="nav-ico">$</span>Estimates</button>
+        <button class="nav-item" data-view="inventory"><span class="nav-ico">▥</span>Inventory & crew supplies</button>
         <button class="nav-item" data-view="layouts"><span class="nav-ico">▤</span>Layouts</button>
         <button class="nav-item" data-view="mail"><span class="nav-ico">✉</span>Email desk</button>
         <button class="nav-item" data-view="pricing"><span class="nav-ico">▥</span>Pricing & materials</button>
@@ -109,10 +110,16 @@
               <div class="payer-row"><div><b>Who pays for materials?</b><small>Material cost is separate from labor.</small></div><select id="estPayer"><option>Client</option><option>Partner</option></select></div>
               <div class="form-row"><label>Partner / company (optional)<input id="estPartnerName" placeholder="If partner pays, name them"></label><label>Estimate label<input id="estLabel" value="Flooring estimate"></label></div>
               <button id="runEstimate" class="btn btn-gold full-btn">Build estimate ↗</button>
-              <p class="fine-print">Build estimate automatically adds common installation supplies for the selected floor. Conditional items need a site check; confirm quantities, manufacturer instructions, and current prices before quoting.</p>
+              <p class="fine-print">The estimate includes rough, editable allowances for common flooring consumables such as fasteners, adhesive and caulk where relevant. Confirm actual coverage, installation method and current prices. Your separate crew/tool list is not included in client totals.</p>
             </div>
             <div id="estimateResult" class="estimate-result empty-result"><div class="empty-illustration">$</div><h2>Your estimate appears here</h2><p>Choose the floor, area, and payer to see material, labor, removal, and trim line items with shopping links.</p></div>
           </div>
+        </section>
+
+        <section class="view" id="view-inventory">
+          <div class="page-heading"><div><p class="eyebrow">JOB MATERIALS · OWNER / CREW SUPPLIES</p><h1>Inventory & crew supplies</h1><p class="subhead">Count job materials, tools, PPE and replaceables. Link each job line to a counted item with matching units to check its individual shortfall.</p></div><button class="btn btn-gold" id="addInventoryItem">＋ Add inventory item</button></div>
+          <div class="inventory-note"><span class="note-icon">▥</span><div><b>Counts are stored in this browser</b><p>Enter actual on-hand counts and reorder points. Record use only for consumed items: it reduces both stock and remaining job need. Reusable tools normally stay on hand. Stock is not reserved between jobs.</p></div></div>
+          <div id="inventoryList" class="inventory-grid"></div>
         </section>
 
         <section class="view" id="view-layouts">
@@ -141,6 +148,6 @@
   <dialog id="photosDialog" class="photo-dialog" aria-labelledby="photoDialogTitle"><div class="photo-dialog-head"><div><p class="eyebrow">PROJECT PHOTO LOG</p><h2 id="photoDialogTitle">Project photos</h2><p>Keep a visual record of the work from start to finish.</p></div><button type="button" class="close-dialog" id="closePhotosDialog" aria-label="Close project photos">×</button></div><p class="photo-storage-note">Photos are compressed and saved in this browser. Up to four before and four after photos per project.</p><div id="projectPhotoGallery" class="project-photo-gallery"></div><input id="beforePhotoInput" type="file" accept="image/*" multiple hidden><input id="afterPhotoInput" type="file" accept="image/*" multiple hidden><div class="photo-dialog-foot"><span>Changes sync to other open tabs on this device.</span><button type="button" class="btn btn-gold btn-small" id="closePhotosDone">Done</button></div></dialog>
   <script src="access-gate.js"></script>
   <script src="pricing-data.js"></script>
-  <script src="app.js?v=homedepot-return-import-20261229"></script>
+  <script src="app.js?v=job-supplies-inventory-20261230"></script>
 </body>
 </html>

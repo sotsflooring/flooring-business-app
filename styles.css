@@ -80,3 +80,56 @@ html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
 @media(max-width:590px){.room-plan{height:164px}.room-data{grid-template-columns:repeat(2,minmax(0,1fr))}.room-foot{align-items:flex-start;flex-direction:column}.room-actions{width:100%}.room-actions .mini-btn{flex:1;min-height:40px}}
 @media(max-width:360px){.room-plan{height:148px;padding-left:6px;padding-right:6px}.room-card{padding:12px}.room-head .tag{white-space:normal;text-align:right}}
 @media print{.room-plan{height:145px;background:#fff!important;border-color:#ddd}.room-data div{border:1px solid #eee;background:#fff}.room-actions{display:none!important}}
+
+
+/* Keep dense dashboard rows and toolbars readable without creating page-wide scroll. */
+@media(max-width:1120px){
+  .project-row{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(96px,.8fr) minmax(100px,auto) 22px;gap:8px}
+  .project-row>*{min-width:0}
+  .project-row .status-pill{justify-self:start}
+  .project-row .row-open{justify-self:end}
+}
+@media(max-width:850px){
+  .view,.dashboard-grid>*,.pricing-columns>.card{min-width:0}
+  .project-row{grid-template-columns:minmax(0,1.35fr) minmax(0,.9fr) minmax(80px,.65fr) minmax(100px,auto) 22px;gap:8px}
+  .schedule-toolbar{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .schedule-toolbar label{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:5px;min-width:0}
+  .schedule-toolbar input{width:100%;min-width:0;max-width:100%}
+  .schedule-toolbar .btn{width:100%;white-space:normal}
+}
+@media(max-width:590px){
+  .project-row{grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center}
+  .project-row .project-meta:nth-child(2){display:none}
+  .project-row .status-pill{grid-column:1;grid-row:2}
+  .project-row .row-open{grid-column:2;grid-row:2}
+  .schedule-toolbar{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .pricing-columns{grid-template-columns:minmax(0,1fr)}
+  .pricing-columns>.card,.pricing-columns .card-head,.pricing-columns .card-head>div,.rate-list,.rate-row{min-width:0}
+  .pricing-columns .card-head{flex-wrap:wrap;align-items:flex-start}
+  .pricing-columns .card-head>div{flex:1 1 170px}
+  .pricing-columns .card-head h2{overflow-wrap:anywhere}
+  .rate-row{grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:start}
+  .rate-row>span:first-child{min-width:0;overflow-wrap:anywhere}
+  .rate-value{max-width:132px;white-space:normal;text-align:right;overflow-wrap:anywhere}
+  .rate-value .price-edit{width:52px;max-width:17vw;min-width:0;padding:5px 4px}
+}
+
+@media(max-width:1000px){
+  .project-tile .tile-actions{width:100%;max-width:100%;flex-wrap:wrap;gap:6px}
+  .project-tile .tile-actions .mini-btn{flex:1 1 88px;min-width:0}
+}
+@media(max-width:900px){
+  .estimate-layout,.pricing-columns{grid-template-columns:minmax(0,1fr)}
+  .pricing-columns>.card,.pricing-columns .card-head,.pricing-columns .card-head>div{min-width:0}
+  .pricing-columns .card-head{flex-wrap:wrap;align-items:flex-start}
+  .pricing-columns .card-head>div{flex:1 1 170px}
+  .pricing-columns .card-head h2{overflow-wrap:anywhere}
+}
+
+@media(max-width:1000px){
+  .estimate-layout,.pricing-columns{grid-template-columns:minmax(0,1fr)}
+  .pricing-columns>.card,.pricing-columns .card-head,.pricing-columns .card-head>div{min-width:0}
+  .pricing-columns .card-head{flex-wrap:wrap;align-items:flex-start}
+  .pricing-columns .card-head>div{flex:1 1 170px}
+  .pricing-columns .card-head h2{overflow-wrap:anywhere}
+}

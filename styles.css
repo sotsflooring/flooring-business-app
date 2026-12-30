@@ -133,3 +133,24 @@ html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
   .pricing-columns .card-head>div{flex:1 1 170px}
   .pricing-columns .card-head h2{overflow-wrap:anywhere}
 }
+
+
+/* Surface-aware estimates and layouts: keep optional fields visible only for their work type. */
+.estimate-form [hidden]{display:none!important}
+.surface-field-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;margin:4px 0 10px}
+#estimateRepairFields .fine-print{grid-column:1/-1;margin:0}
+.layout-summary{grid-template-columns:repeat(auto-fit,minmax(138px,1fr))}
+.room-data{align-items:stretch}
+.room-data b{font-size:11px}
+.stair-plan-svg{max-width:100%;margin:auto}
+.event-stripe.repair,.agenda-mark.repair{background:#c97943}
+@media(max-width:590px){
+  .surface-field-group{grid-template-columns:minmax(0,1fr)}
+  #estimateRepairFields .fine-print{grid-column:auto}
+  .layout-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .room-data div{min-width:0}
+}
+@media(max-width:360px){
+  .layout-summary{grid-template-columns:minmax(0,1fr)}
+  .surface-field-group{gap:8px}
+}

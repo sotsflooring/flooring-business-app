@@ -15,7 +15,11 @@
       lvp:{name:'LVP / LVT',low:0.68,high:1.40}, laminate:{name:'Laminate',low:1.30,high:2.61},
       engineered:{name:'Engineered hardwood',low:1.03,high:2.13}, solid:{name:'Solid hardwood',low:1.87,high:2.28},
       tile:{name:'Ceramic / porcelain tile',low:4.05,high:4.98}, carpet:{name:'Carpet',low:0.51,high:1.02},
-      sheetVinyl:{name:'Sheet vinyl (custom rate)',low:null,high:null,custom:true}
+      sheetVinyl:{name:'Sheet vinyl (custom rate)',low:null,high:null,custom:true},
+      stairs:{name:'Stairs (custom labor rate)',low:null,high:null,custom:true,miReference:{low:11,high:160,unit:'step',source:'Angi · Detroit flooring costs (2026)',url:'https://www.angi.com/articles/how-much-should-my-new-floor-cost/mi/detroit',note:'Published installed-flooring range; product-dependent and not labor-only.'}},
+      wall:{name:'Wall installation (custom labor rate)',low:null,high:null,custom:true,miReference:{low:14.25,high:30.70,unit:'sq ft',source:'Handoff · Grand Rapids wall tile (2026)',url:'https://www.handoff.ai/construction-costs/install-wall-tile/grand-rapids-mi',note:'Wall-tile installed range only; includes material and labor, not a general rate for every flooring finish.'}},
+      ceiling:{name:'Ceiling installation (custom labor rate)',low:null,high:null,custom:true,miReference:{low:5.70,high:13.04,unit:'sq ft',source:'Handoff · Grand Rapids ceiling tiles (2026)',url:'https://www.handoff.ai/construction-costs/install-ceiling-tiles/grand-rapids-mi',note:'Ceiling-tile installed range only; not a direct rate for flooring installed overhead.'}},
+      subfloorRepair:{name:'Subfloor repair (custom labor rate)',low:null,high:null,custom:true,miReference:{low:6.03,high:11.65,unit:'sq ft',source:'Handoff · Grand Rapids subfloor repair (2026)',url:'https://www.handoff.ai/construction-costs/repair-subfloor/grand-rapids-mi',note:'Published repair range includes materials and labor, so it is not a labor-only rate.'}}
     },
     removal:{carpet:{name:'Carpet & pad',low:0.60,high:0.98},resilient:{name:'LVP / laminate / glue-down / hardwood',low:0.92,high:1.59},tile:{name:'Tile & mortar',low:1.11,high:1.95}}
   };
@@ -37,6 +41,10 @@
   try { lastPersistedSnapshot=localStorage.getItem(STORE_KEY)||'';db=JSON.parse(lastPersistedSnapshot || 'null'); } catch { db=null; }
   if (!db || !Array.isArray(db.projects) || !Array.isArray(db.contacts)) db=initialData();
   if(!Array.isArray(db.inventory))db.inventory=[];
+  if(!db.labor||typeof db.labor!=='object')db.labor=structuredClone(laborSeed);
+  if(!db.labor.install||typeof db.labor.install!=='object')db.labor.install={};
+  Object.entries(laborSeed.install).forEach(([key,rate])=>{if(!db.labor.install[key])db.labor.install[key]=structuredClone(rate);else if(rate.miReference&&!db.labor.install[key].miReference)db.labor.install[key].miReference=structuredClone(rate.miReference);});
+  if(!db.labor.removal||typeof db.labor.removal!=='object')db.labor.removal=structuredClone(laborSeed.removal);
   if(db.pricingVersion!==pricingVersion){
     const previousDefaults={lvp:2.35,laminate:2.20,engineered:5.49,solid:5.99,carpet:2.49,'sheet-vinyl':1.79,ceramic:1.79,porcelain:2.79,pad:0.79,underlay:0.49,trim:3.50};
     const previous=db.materials||[];
@@ -65,8 +73,29 @@
   const floorTypeOptions = () => [
     ['lvp','LVP / LVT'],['laminate','Laminate'],['engineered','Engineered hardwood'],['solid','Solid hardwood'],['tile','Ceramic / porcelain tile'],['carpet','Carpet'],['sheet-vinyl','Sheet vinyl']
   ].map(([id,label])=>({value:id,label}));
-  const materialForType = id => id==='tile' ? material('ceramic') : material(id==='engineered'?'engineered':id==='solid'?'solid':id);
+  const surfaceOptions = () => [{value:'floor',label:'Floor'},{value:'stairs',label:'Stairs'},{value:'wall',label:'Wall'},{value:'ceiling',label:'Ceiling'},{value:'subfloor-repair',label:'Subfloor repair'}];
+  const surfaceLabel = id => surfaceOptions().find(x=>x.value===id)?.label||'Floor';
+  const surfaceTypeOf = room => room?.surfaceType||'floor';
+  const surfaceLaborKey = {'stairs':'stairs','wall':'wall','ceiling':'ceiling','subfloor-repair':'subfloorRepair'};
   const laborInstallFor = id => id==='sheet-vinyl' ? db.labor.install.sheetVinyl : db.labor.install[id];
+  const laborForSurface = (surface,type) => surface==='floor' ? laborInstallFor(type) : db.labor.install[surfaceLaborKey[surface]];
+  const layoutRoomKey = (room,index) => room?.id||`legacy-room-${index}`;
+  const estimateRoomForKey = (p,key) => (p?.rooms||[]).find((room,index)=>layoutRoomKey(room,index)===key);
+  const measuredRoomArea = room => {
+    if(surfaceTypeOf(room)==='stairs'){
+      const steps=Math.max(0,Number(room.stepCount)||0),width=Math.max(0,Number(room.stairWidth)||0),tread=Math.max(0,Number(room.treadDepthIn)||0),rise=Math.max(0,Number(room.riserHeightIn)||0);
+      const landing=Math.max(0,Number(room.landingLength)||0)*Math.max(0,Number(room.landingWidth)||0);
+      return Math.round((steps*width*(tread+rise)/12+landing)*100)/100;
+    }
+    return roomArea(room?.length,room?.width,room?.shape,room?.cutoutLength,room?.cutoutWidth);
+  };
+  const projectFloorArea = p => Math.round((p?.rooms||[]).filter(room=>surfaceTypeOf(room)==='floor').reduce((sum,room)=>sum+measuredRoomArea(room),0)*100)/100;
+  const totalMeasuredArea = p => Math.round((p?.rooms||[]).reduce((sum,room)=>sum+measuredRoomArea(room),0)*100)/100;
+  const projectWorkSummary = p => {
+    const types=[...new Set((p?.rooms||[]).map(surfaceTypeOf))];
+    const primary=types.includes('floor')||!types.length?(p?.floorType||'Flooring'):p?.floorType;
+    return [primary,...types.filter(x=>x!=='floor').map(surfaceLabel)].filter(Boolean).join(' · ')||'TBD';
+  };
   const linkForMap = (q, town='Linden, MI') => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${q} near ${town}`)}`;
   const storeLinks = (query,town='Linden, MI') => [
     {label:'Home Depot online',url:`https://www.homedepot.com/s/${encodeURIComponent(query)}`}
@@ -88,16 +117,16 @@
     const metricData=[['ACTIVE PROJECTS',active,'Jobs not yet complete','▦'],['OPEN LEADS',leads,'People to follow up with','◎'],['VISITS THIS WEEK',visits,'Measures, installs & follow-ups','▣'],['MATERIALS AT COST','0%','No markup added in estimates','$']];
     $('#overviewMetrics').innerHTML=metricData.map(([a,b,c,i])=>`<div class="metric"><div class="metric-top"><span>${a}</span><span class="metric-ico">${i}</span></div><div class="metric-value">${b}</div><div class="metric-foot">${c}</div></div>`).join('');
     const todays=db.events.filter(e=>e.date===todayISO()).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
-    $('#todaySchedule').innerHTML=todays.length?todays.map(e=>`<div class="agenda-item"><span class="agenda-time">${esc(e.time||'Anytime')}</span><span><b>${esc(e.title)}</b><small>${esc(e.location||projectName(e.projectId))}${e.projectId?` · ${esc(projectName(e.projectId))}`:''}</small></span><i class="agenda-mark ${e.kind==='install'?'install':e.kind==='follow'?'follow':''}"></i></div>`).join(''):`<div class="empty-inline">No events on the calendar today. <button class="text-btn" data-action="new-event">Add one →</button></div>`;
+    $('#todaySchedule').innerHTML=todays.length?todays.map(e=>`<div class="agenda-item"><span class="agenda-time">${esc(e.time||'Anytime')}</span><span><b>${esc(e.title)}</b><small>${esc(e.location||projectName(e.projectId))}${e.projectId?` · ${esc(projectName(e.projectId))}`:''}</small></span><i class="agenda-mark ${e.kind==='install'?'install':e.kind==='follow'?'follow':e.kind==='repair'?'repair':''}"></i></div>`).join(''):`<div class="empty-inline">No events on the calendar today. <button class="text-btn" data-action="new-event">Add one →</button></div>`;
     const leadContacts=db.contacts.filter(c=>c.role==='Lead').slice(0,4);
     $('#leadPulse').innerHTML=leadContacts.length?leadContacts.map(c=>`<div class="lead-row"><span class="avatar">${esc(fmtName(c.name))}</span><div><b>${esc(c.name)}</b><small>${esc(c.source||'New lead')} · ${esc(c.town||'Town not set')}</small></div><span class="lead-stage">${c.followup?`Follow up ${dateText(c.followup)}`:'New'}</span></div>`).join(''):`<div class="empty-inline">No open leads yet. Add a contact as a lead.</div>`;
     const activeProjects=db.projects.filter(p=>p.status!=='Complete').slice(0,5);
-    $('#overviewProjects').innerHTML=activeProjects.length?activeProjects.map(p=>`<div class="project-row"><div class="project-main"><span class="project-swatch">⌂</span><span><b>${esc(p.title)}</b><small>${esc(p.clientName||'Client not linked')} · ${esc(p.town||'Town not set')}</small></span></div><span class="project-meta">${esc(p.floorType||'Flooring')}</span><span class="project-meta">${p.area?`${Number(p.area).toLocaleString()} sq ft`:'Area TBD'}</span><span class="status-pill ${projectStatusClass(p.status)}"><i class="status-dot"></i>${esc(p.status)}</span><button class="row-open" data-edit-project="${p.id}" title="Edit project">›</button></div>`).join(''):`<div class="empty-inline">Start your first project to see it here.</div>`;
+    $('#overviewProjects').innerHTML=activeProjects.length?activeProjects.map(p=>`<div class="project-row"><div class="project-main"><span class="project-swatch">⌂</span><span><b>${esc(p.title)}</b><small>${esc(p.clientName||'Client not linked')} · ${esc(p.town||'Town not set')}</small></span></div><span class="project-meta">${esc(projectWorkSummary(p))}</span><span class="project-meta">${p.area?`${Number(p.area).toLocaleString()} sq ft floor area`:'Floor area TBD'}</span><span class="status-pill ${projectStatusClass(p.status)}"><i class="status-dot"></i>${esc(p.status)}</span><button class="row-open" data-edit-project="${p.id}" title="Edit project">›</button></div>`).join(''):`<div class="empty-inline">Start your first project to see it here.</div>`;
   }
   function renderProjects(){
     const query=($('#projectSearch')?.value||'').trim().toLowerCase(); const filter=$('#projectFilter')?.value||'all';
-    const arr=db.projects.filter(p=>(filter==='all'||p.status===filter)&&`${p.title} ${p.clientName} ${p.town} ${p.floorType}`.toLowerCase().includes(query));
-    $('#projectsList').innerHTML=arr.length?arr.map(p=>`<article class="project-tile"><div class="project-tile-top"><span class="tag tag-blue"><i class="status-dot"></i>${esc(p.status)}</span><button class="row-open" data-edit-project="${p.id}" aria-label="Edit ${esc(p.title)}">•••</button></div><h3>${esc(p.title)}</h3><div class="client-line">${esc(p.clientName||'Client not linked')} · ${esc(p.town||'Town TBD')}</div><div class="project-stats"><span>Floor<b>${esc(p.floorType||'TBD')}</b></span><span>Area<b>${p.area?`${Number(p.area).toLocaleString()} sq ft`:'TBD'}</b></span><span>Next date<b>${dateText(p.plannedDate)}</b></span></div><div class="tile-foot"><span class="client-line">Materials: ${esc(p.materialPayer||'Client')}</span><span class="tile-actions"><button class="mini-btn" data-est-project="${p.id}">Estimate</button><button class="mini-btn" data-layout-project="${p.id}">Layout</button><button class="mini-btn" data-edit-project="${p.id}">Edit</button></span></div></article>`).join(''):`<div class="empty-state"><b>No projects match</b>Try another search, or start a new project.</div>`;
+    const arr=db.projects.filter(p=>(filter==='all'||p.status===filter)&&`${p.title} ${p.clientName} ${p.town} ${projectWorkSummary(p)}`.toLowerCase().includes(query));
+    $('#projectsList').innerHTML=arr.length?arr.map(p=>`<article class="project-tile"><div class="project-tile-top"><span class="tag tag-blue"><i class="status-dot"></i>${esc(p.status)}</span><button class="row-open" data-edit-project="${p.id}" aria-label="Edit ${esc(p.title)}">•••</button></div><h3>${esc(p.title)}</h3><div class="client-line">${esc(p.clientName||'Client not linked')} · ${esc(p.town||'Town TBD')}</div><div class="project-stats"><span>Work<b>${esc(projectWorkSummary(p))}</b></span><span>Floor area<b>${p.area?`${Number(p.area).toLocaleString()} sq ft`:'TBD'}</b></span><span>Next date<b>${dateText(p.plannedDate)}</b></span></div><div class="tile-foot"><span class="client-line">Materials: ${esc(p.materialPayer||'Client')}</span><span class="tile-actions"><button class="mini-btn" data-est-project="${p.id}">Estimate</button><button class="mini-btn" data-layout-project="${p.id}">Layout</button><button class="mini-btn" data-edit-project="${p.id}">Edit</button></span></div></article>`).join(''):`<div class="empty-state"><b>No projects match</b>Try another search, or start a new project.</div>`;
     $$('.project-tile', $('#projectsList')).forEach((card,index)=>{const p=arr[index];const actions=$('.tile-actions',card);if(!p||!actions)return;const count=(p.photos?.before?.length||0)+(p.photos?.after?.length||0);actions.insertAdjacentHTML('beforeend',`<button class="mini-btn" data-project-photos="${p.id}">Photos (${count})</button><button class="mini-btn" data-project-schedule="${p.id}">Schedule</button>${p.estimates?.length?`<button class="mini-btn" data-saved-estimate="${p.id}">Latest estimate</button><button class="mini-btn" data-crew-project="${p.id}">Crew list</button>`:''}`);});
   }
   function renderPhotoDialog(){
@@ -135,7 +164,7 @@
     const p=project(activePhotoProjectId);const photos=p?.photos?.[stage];if(!photos)return;const index=photos.findIndex(photo=>photo.id===id);if(index<0)return;const [removed]=photos.splice(index,1);if(!save()){photos.splice(index,0,removed);return;}renderAll();toast('Photo removed.');
   }
   async function copyShoppingList(){
-    if(!lastEstimate)return;const floorLabel=floorTypeOptions().find(x=>x.value===lastEstimate.type)?.label||lastEstimate.type;const lines=[`SWORDS OF THE SPIRIT FLOORING · HOME DEPOT MATERIAL LIST`,`Project: ${projectName(lastEstimate.projectId)}`,`Room: ${lastEstimate.room}`,`Flooring: ${floorLabel}`,`Measured area: ${Number(lastEstimate.area)||0} sq ft`,`Waste allowance: ${Math.round((Number(lastEstimate.waste)||0)*100)}%`,'','Materials to review in Home Depot Material List Builder:',...lastEstimate.items.map(it=>{const qty=Number(it.qty)||0;const quantity=qty>0?`${qty} ${it.unit}`:`Quantity TBD (${it.unit})`;const details=it.product&&it.product!==it.name?` — ${it.product}`:'';const identity=it.hdSku?` · Home Depot item #${it.hdSku}`:'';const url=it.hdUrl?` · ${it.hdUrl}`:'';const note=it.note?` (Note: ${it.note})`:'';return `- ${quantity}: ${it.name}${details}${identity}${url}${note}`;}),'','Please confirm product matches, local availability, current prices, and final quantities before ordering.'];
+    if(!lastEstimate)return;const floorLabel=floorTypeOptions().find(x=>x.value===lastEstimate.type)?.label||lastEstimate.type;const lines=[`SWORDS OF THE SPIRIT FLOORING · HOME DEPOT MATERIAL LIST`,`Project: ${projectName(lastEstimate.projectId)}`,`Room / area: ${lastEstimate.room}`,`Work surface: ${surfaceLabel(lastEstimate.workSurface||'floor')}`,`Flooring / finish: ${floorLabel}`,`Measured area: ${Number(lastEstimate.area)||0} sq ft`,`Waste allowance: ${Math.round((Number(lastEstimate.waste)||0)*100)}%`,'','Materials to review in Home Depot Material List Builder:',...lastEstimate.items.map(it=>{const qty=Number(it.qty)||0;const quantity=qty>0?`${qty} ${it.unit}`:`Quantity TBD (${it.unit})`;const details=it.product&&it.product!==it.name?` — ${it.product}`:'';const identity=it.hdSku?` · Home Depot item #${it.hdSku}`:'';const url=it.hdUrl?` · ${it.hdUrl}`:'';const note=it.note?` (Note: ${it.note})`:'';return `- ${quantity}: ${it.name}${details}${identity}${url}${note}`;}),'','Please confirm product matches, local availability, current prices, and final quantities before ordering.'];
     try{await navigator.clipboard.writeText(lines.join('\n'));toast('Home Depot-ready material list copied.');}catch{const field=document.createElement('textarea');field.value=lines.join('\n');document.body.appendChild(field);field.select();const ok=document.execCommand('copy');field.remove();toast(ok?'Home Depot-ready material list copied.':'Copy is unavailable in this browser.');}
   }
   let pendingHomeDepotSource='';
@@ -185,14 +214,36 @@
     const from=$('#scheduleFrom')?.value||todayISO();const to=$('#scheduleTo')?.value||offsetDate(30);
     const events=db.events.filter(e=>e.date>=from&&e.date<=to).sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'').localeCompare(b.time||''));
     const groups={};events.forEach(e=>(groups[e.date]??=[]).push(e));
-    $('#scheduleList').innerHTML=Object.keys(groups).length?Object.entries(groups).map(([d,items])=>`<section class="schedule-day"><div class="day-head"><b>${dateText(d)}</b><small>${items.length} event${items.length===1?'':'s'}</small></div>${items.map(e=>`<div class="schedule-event"><span class="event-time">${esc(e.time||'Anytime')}</span><i class="event-stripe ${e.kind==='install'?'install':e.kind==='follow'?'follow':''}"></i><span><b>${esc(e.title)}</b><small>${esc(e.location||'Location TBD')}${e.projectId?` · ${esc(projectName(e.projectId))}`:''}${e.notes?` · ${esc(e.notes)}`:''}</small></span><span class="event-actions"><button class="mini-btn" data-edit-event="${e.id}">Edit</button><button class="mini-btn danger-btn" data-delete-event="${e.id}">×</button></span></div>`).join('')}</section>`).join(''):`<div class="empty-state"><b>No events in this range</b>Schedule a measure, installation, or follow-up.</div>`;
+    $('#scheduleList').innerHTML=Object.keys(groups).length?Object.entries(groups).map(([d,items])=>`<section class="schedule-day"><div class="day-head"><b>${dateText(d)}</b><small>${items.length} event${items.length===1?'':'s'}</small></div>${items.map(e=>`<div class="schedule-event"><span class="event-time">${esc(e.time||'Anytime')}</span><i class="event-stripe ${e.kind==='install'?'install':e.kind==='follow'?'follow':e.kind==='repair'?'repair':''}"></i><span><b>${esc(e.title)}</b><small>${esc(e.location||'Location TBD')}${e.projectId?` · ${esc(projectName(e.projectId))}`:''}${e.notes?` · ${esc(e.notes)}`:''}</small></span><span class="event-actions"><button class="mini-btn" data-edit-event="${e.id}">Edit</button><button class="mini-btn danger-btn" data-delete-event="${e.id}">×</button></span></div>`).join('')}</section>`).join(''):`<div class="empty-state"><b>No events in this range</b>Schedule a measure, installation, repair, or follow-up.</div>`;
+  }
+  function renderEstimateLayoutRooms(selected){
+    const sel=$('#estLayoutRoom');if(!sel)return;const p=project($('#estProject').value);const rooms=p?.rooms||[];const wanted=selected===undefined?sel.value:selected;
+    const options=[{value:'',label:rooms.length?'Enter measurements manually':'No saved layout — enter manually'},...rooms.map((room,index)=>({value:layoutRoomKey(room,index),label:`${room.name||'Area'} · ${surfaceLabel(surfaceTypeOf(room))} · ${measuredRoomArea(room).toLocaleString()} sq ft`}))];
+    const valid=rooms.some((room,index)=>layoutRoomKey(room,index)===wanted);sel.innerHTML=optionsHTML(options,valid?wanted:'');
+  }
+  function updateEstimateSurfaceFields(){
+    const surface=$('#estSurface')?.value||'floor',isRepair=surface==='subfloor-repair',isStairs=surface==='stairs';
+    $('#estimateFinishFields').hidden=isRepair;$('#estimateRepairFields').hidden=!isRepair;$('#estimateStairFields').hidden=!isStairs;
+    $('#estimateExistingFields').hidden=!['floor','stairs'].includes(surface);
+    $('#estTearout').closest('label').hidden=surface!=='floor';$('#estTrim').closest('label').hidden=surface!=='floor';
+    $('#estAreaLabel').firstChild.textContent=isRepair?'Repair area (sq ft)':'Measured area (sq ft)';
+    $('#estUnitPriceLabel').firstChild.textContent=isRepair?'Repair materials ($ / sq ft)':'Material price ($ / sq ft)';
+    if(isRepair&&!$('#estRepairMaterial').value)$('#estRepairMaterial').value='Subfloor repair materials';
+  }
+  function applyEstimateLayoutRoom(key){
+    const p=project($('#estProject').value),room=estimateRoomForKey(p,key);if(!room)return;
+    $('#estRoom').value=room.name||'Work area';$('#estArea').value=measuredRoomArea(room);$('#estSurface').value=surfaceTypeOf(room);
+    const type=categoryIdFromName(room.floorType||p?.floorType);if(type)$('#estType').value=type;
+    $('#estStairSteps').value=room.stepCount||'';$('#estStairWidth').value=room.stairWidth||'';
+    updateEstimateSurfaceFields();renderMaterialOptions();
   }
   function renderEstimateSelects(){
-    const projectSel=$('#estProject'); const prior=projectSel.value;
+    const projectSel=$('#estProject');const prior=projectSel.value;
     projectSel.innerHTML=optionsHTML([{value:'',label:'No linked project'},...db.projects.map(p=>({value:p.id,label:`${p.title} · ${p.clientName||p.town||'Project'}`}))],prior||'');
     const typeSel=$('#estType');const typePrior=typeSel.value||'auto';
     typeSel.innerHTML=optionsHTML([{value:'auto',label:'Auto-select from room conditions'},...floorTypeOptions()],typePrior);
-    const previousMaterial=$('#estMaterial').value, previousPrice=$('#estUnitPrice').value;renderMaterialOptions();if(previousMaterial&&previousMaterial===$('#estMaterial').value)$('#estUnitPrice').value=previousPrice;
+    const previousMaterial=$('#estMaterial').value,previousPrice=$('#estUnitPrice').value;renderEstimateLayoutRooms();renderMaterialOptions();
+    if($('#estSurface').value!=='subfloor-repair'&&previousMaterial&&previousMaterial===$('#estMaterial').value)$('#estUnitPrice').value=previousPrice;updateEstimateSurfaceFields();
   }
   function chooseType(){
     const asked=$('#estType').value; const condition=$('#estCondition').value;
@@ -207,7 +258,7 @@
     const sel=$('#estMaterial');const old=sel.value;
     sel.innerHTML=list.map(m=>`<option value="${m.id}">${esc(m.product)} · ${money(m.price)}/${m.unit}</option>`).join('');
     if(list.some(m=>m.id===old)) sel.value=old;
-    const m=material(sel.value||list[0]?.id);$('#estUnitPrice').value=Number(m?.price||0).toFixed(2);
+    const m=material(sel.value||list[0]?.id);$('#estUnitPrice').value=$('#estSurface').value==='subfloor-repair'?'0.00':Number(m?.price||0).toFixed(2);
     const label=type==='lvp'?'Waterproof LVP is a flexible baseline for durability and moisture resistance.':type==='laminate'?'Laminate is suggested for a budget-first room; confirm moisture exposure.':type==='tile'?'Ceramic and porcelain are both available; choose by durability, size, and budget.':type==='carpet'?'Carpet is a warm option; a separate pad line will be added.':'A product has been suggested from the details. Change the selection any time.';
     $('#recommendationBox').innerHTML=`<b>Auto-pick: ${esc(floorTypeOptions().find(x=>x.value===type)?.label||'LVP / LVT')}</b><span>${label} This is a starting suggestion; you stay in control.</span>`;
   }
@@ -223,16 +274,45 @@
     const a11y=shape==='l-shape'?`${l} by ${w} feet with a ${cl} by ${cw} foot corner cutout`:`${l} by ${w} feet rectangle`;
     return `<svg class="room-plan-svg" viewBox="0 0 ${l} ${w}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(a11y)}"><defs><pattern id="room-wood-${index}" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 3H10M0 8H10" stroke="#96612f" stroke-opacity=".35" stroke-width=".25"/></pattern></defs><polygon points="${outline}" fill="#d7ab72" stroke="#835a2d" stroke-width=".45" vector-effect="non-scaling-stroke"/><polygon points="${outline}" fill="url(#room-wood-${index})" stroke="none"/></svg>`;
   }
+  function roomPlanSvg(r,index){
+    const surface=surfaceTypeOf(r);
+    if(surface==='stairs'){
+      const steps=Math.max(2,Math.min(8,Math.round(Number(r.stepCount)||4))),dx=88/steps,dy=24/steps;let x=6,y=36,path=`M${x},${y}`;
+      for(let i=0;i<steps;i++){x+=dx;path+=` L${x},${y}`;y-=dy;path+=` L${x},${y}`;}
+      path+=` L94,39 L6,39 Z`;const a11y=`${Number(r.stepCount)||0} steps, ${Number(r.stairWidth)||0} feet wide; tread ${Number(r.treadDepthIn)||0} inches and riser ${Number(r.riserHeightIn)||0} inches`;
+      return `<svg class="room-plan-svg stair-plan-svg" viewBox="0 0 100 42" role="img" aria-label="${esc(a11y)}"><path d="${path}" fill="#d7ab72" stroke="#835a2d" stroke-width=".7" vector-effect="non-scaling-stroke"/></svg>`;
+    }
+    const l=Math.max(.1,Number(r.length)||1),w=Math.max(.1,Number(r.width)||1),shape=r.shape==='l-shape'?'l-shape':'rectangle';
+    const cl=shape==='l-shape'?Math.min(l-.1,Math.max(.1,Number(r.cutoutLength)||1)):0,cw=shape==='l-shape'?Math.min(w-.1,Math.max(.1,Number(r.cutoutWidth)||1)):0;
+    const outline=shape==='l-shape'?`0,0 ${l-cl},0 ${l-cl},${cw} ${l},${cw} ${l},${w} 0,${w}`:`0,0 ${l},0 ${l},${w} 0,${w}`;
+    const axis=surface==='wall'?'wall length × height':surface==='ceiling'?'ceiling length × width':surface==='subfloor-repair'?'subfloor repair zone':'floor plan';
+    const a11y=shape==='l-shape'?`${l} by ${w} feet with a ${cl} by ${cw} foot corner cutout; ${axis}`:`${l} by ${w} feet rectangle; ${axis}`;
+    return `<svg class="room-plan-svg" viewBox="0 0 ${l} ${w}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(a11y)}"><defs><pattern id="room-wood-${index}" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M0 3H10M0 8H10" stroke="#96612f" stroke-opacity=".35" stroke-width=".25"/></pattern></defs><polygon points="${outline}" fill="#d7ab72" stroke="#835a2d" stroke-width=".45" vector-effect="non-scaling-stroke"/><polygon points="${outline}" fill="url(#room-wood-${index})" stroke="none"/></svg>`;
+  }
   function renderLayouts(){
-    const sel=$('#layoutProject'); if(!sel) return;
-    const old=selectedLayoutProject||sel.value||db.projects[0]?.id||'';
-    sel.innerHTML=optionsHTML(db.projects.map(p=>({value:p.id,label:`${p.title} · ${p.clientName||p.town||'Project'}`})),old,'Select a project');
-    selectedLayoutProject=sel.value;
-    const p=project(selectedLayoutProject);
-    if(!p){$('#layoutSummary').innerHTML='<div class="empty-state"><b>Add a project first</b>Then add each room and its measurements.</div>';$('#roomsList').innerHTML='';return;}
-    p.rooms=p.rooms||[];const total=p.rooms.reduce((s,r)=>s+roomArea(r.length,r.width,r.shape,r.cutoutLength,r.cutoutWidth),0);
-    $('#layoutSummary').innerHTML=`<div class="layout-stat"><span>PROJECT</span><b>${esc(p.title)}</b></div><div class="layout-stat"><span>MEASURED ROOMS</span><b>${p.rooms.length}</b></div><div class="layout-stat"><span>NET FLOOR AREA</span><b>${total.toLocaleString()} sq ft</b></div><div class="layout-stat"><span>CLIENT / PARTNER</span><b>${esc(p.clientName||'Not linked')}</b></div>`;
-    $('#roomsList').innerHTML=p.rooms.length?p.rooms.map((r,i)=>{const shape=r.shape==='l-shape'?'l-shape':'rectangle',area=roomArea(r.length,r.width,shape,r.cutoutLength,r.cutoutWidth);return `<article class="room-card"><div class="room-head"><div><h3>${esc(r.name)}</h3><span class="room-shape-label">${shape==='l-shape'?'L-shaped plan':'Rectangular plan'}</span></div><span class="tag tag-blue">${esc(r.floorType||p.floorType||'Flooring')}</span></div><div class="room-plan">${roomPlanSvg(r,i)}<span class="room-plan-caption">${Number(r.length||0)}′ × ${Number(r.width||0)}′ outer dimensions${shape==='l-shape'?` · cutout ${Number(r.cutoutLength||0)}′ × ${Number(r.cutoutWidth||0)}′`:''}</span></div><div class="room-data"><div><span>LENGTH</span><b>${Number(r.length||0)} ft</b></div><div><span>WIDTH</span><b>${Number(r.width||0)} ft</b></div><div><span>${shape==='l-shape'?'CUTOUT':'SHAPE'}</span><b>${shape==='l-shape'?`${Number(r.cutoutLength||0)} × ${Number(r.cutoutWidth||0)} ft`:'Rectangle'}</b></div><div><span>NET AREA</span><b>${area.toLocaleString()} sq ft</b></div></div>${r.notes?`<p class="fine-print">${esc(r.notes)}</p>`:''}<div class="room-foot"><span>Plan view is proportional to the measured dimensions.</span><span class="room-actions"><button class="mini-btn" data-edit-room="${r.id}">Edit</button><button class="mini-btn danger-btn" data-delete-room="${r.id}">Remove</button></span></div></article>`;}).join(''):`<div class="empty-state"><b>No room measurements yet</b>Add a room to build the project layout.</div>`;
+    const sel=$('#layoutProject');if(!sel)return;const old=selectedLayoutProject||sel.value||db.projects[0]?.id||'';
+    sel.innerHTML=optionsHTML(db.projects.map(p=>({value:p.id,label:`${p.title} · ${p.clientName||p.town||'Project'}`})),old,'Select a project');selectedLayoutProject=sel.value;
+    const p=project(selectedLayoutProject);if(!p){$('#layoutSummary').innerHTML='<div class="empty-state"><b>Add a project first</b>Then measure floors, stairs, walls, ceilings, or subfloor repair areas.</div>';$('#roomsList').innerHTML='';return;}
+    p.rooms=p.rooms||[];const total=totalMeasuredArea(p);const bySurface=surfaceOptions().map(option=>({label:option.label,area:p.rooms.filter(r=>surfaceTypeOf(r)===option.value).reduce((sum,r)=>sum+measuredRoomArea(r),0)})).filter(item=>item.area>0);
+    const areaCards=bySurface.map(item=>`<div class="layout-stat"><span>${esc(item.label.toUpperCase())} AREA</span><b>${item.area.toLocaleString()} sq ft</b></div>`).join('');
+    $('#layoutSummary').innerHTML=`<div class="layout-stat"><span>PROJECT</span><b>${esc(p.title)}</b></div><div class="layout-stat"><span>MEASURED AREAS</span><b>${p.rooms.length}</b></div><div class="layout-stat"><span>TOTAL MEASURED</span><b>${total.toLocaleString()} sq ft</b></div>${areaCards}<div class="layout-stat"><span>CLIENT / PARTNER</span><b>${esc(p.clientName||'Not linked')}</b></div>`;
+    $('#roomsList').innerHTML=p.rooms.length?p.rooms.map((r,i)=>{
+      const surface=surfaceTypeOf(r),area=measuredRoomArea(r),shape=r.shape==='l-shape'?'l-shape':'rectangle';let dims,caption,shapeName;
+      if(surface==='stairs'){
+        dims=`<div><span>STEPS</span><b>${Number(r.stepCount)||0}</b></div><div><span>STAIR WIDTH</span><b>${Number(r.stairWidth)||0} ft</b></div><div><span>TREAD × RISER</span><b>${Number(r.treadDepthIn)||0} × ${Number(r.riserHeightIn)||0} in</b></div><div><span>LANDING</span><b>${Number(r.landingLength)||0} × ${Number(r.landingWidth)||0} ft</b></div>`;
+        caption=`${Number(r.stepCount)||0} steps · ${Number(r.stairWidth)||0}′ wide · landing ${Number(r.landingLength)||0}′ × ${Number(r.landingWidth)||0}′`;shapeName='Stair profile';
+      }else if(surface==='wall'){
+        dims=`<div><span>WALL LENGTH</span><b>${Number(r.length)||0} ft</b></div><div><span>WALL HEIGHT</span><b>${Number(r.width)||0} ft</b></div><div><span>NET AREA</span><b>${area.toLocaleString()} sq ft</b></div>`;
+        caption=`Wall elevation · ${Number(r.length)||0}′ × ${Number(r.width)||0}′`;shapeName='Wall elevation';
+      }else{
+        const lLabel=surface==='ceiling'?'LENGTH':'LENGTH',wLabel=surface==='subfloor-repair'?'WIDTH':'WIDTH';
+        dims=`<div><span>${lLabel}</span><b>${Number(r.length)||0} ft</b></div><div><span>${wLabel}</span><b>${Number(r.width)||0} ft</b></div><div><span>${shape==='l-shape'?'CUTOUT':'SHAPE'}</span><b>${shape==='l-shape'?`${Number(r.cutoutLength)||0} × ${Number(r.cutoutWidth)||0} ft`:'Rectangle'}</b></div><div><span>NET AREA</span><b>${area.toLocaleString()} sq ft</b></div>`;
+        caption=`${Number(r.length)||0}′ × ${Number(r.width)||0}′${shape==='l-shape'?` · cutout ${Number(r.cutoutLength)||0}′ × ${Number(r.cutoutWidth)||0}′`:''}`;
+        shapeName=surface==='ceiling'?'Ceiling plan':surface==='subfloor-repair'?`Subfloor repair · ${shape==='l-shape'?'L-shaped':'rectangular'}`:shape==='l-shape'?'L-shaped plan':'Rectangular plan';
+      }
+      const scopeTag=surface==='subfloor-repair'?'Subfloor repair':`${surfaceLabel(surface)} · ${r.floorType||p.floorType||'Flooring'}`;
+      return `<article class="room-card"><div class="room-head"><div><h3>${esc(r.name)}</h3><span class="room-shape-label">${esc(shapeName)}</span></div><span class="tag tag-blue">${esc(scopeTag)}</span></div><div class="room-plan">${roomPlanSvg(r,i)}<span class="room-plan-caption">${esc(caption)}</span></div><div class="room-data">${dims}<div><span>NET AREA</span><b>${area.toLocaleString()} sq ft</b></div></div>${r.notes?`<p class="fine-print">${esc(r.notes)}</p>`:''}<div class="room-foot"><span>${surface==='stairs'?'Area = treads + risers + landing.':'Measured surface area; the surface type stays separate from floor totals.'}</span><span class="room-actions"><button class="mini-btn" data-edit-room="${r.id}">Edit</button><button class="mini-btn danger-btn" data-delete-room="${r.id}">Remove</button></span></div></article>`;
+    }).join(''):`<div class="empty-state"><b>No work-area measurements yet</b>Add a floor, stairs, wall, ceiling, or subfloor repair area to the project.</div>`;
   }
   function renderMail(){
     const sel=$('#mailContact');const old=sel.value;
@@ -241,7 +321,7 @@
     $('#mailLog').innerHTML=log.length?log.map(m=>`<div class="mail-log-item"><b>${esc(m.subject||'Communication note')}</b><small>${esc(m.contact||'No contact')} · ${dateText(m.date)}</small><p>${esc(m.body||'No message text saved.')}</p></div>`).join(''):`<div class="empty-inline">No messages logged yet.</div>`;
   }
   function renderPricing(){
-    $('#laborTable').innerHTML=Object.entries(db.labor.install).map(([id,r])=>`<div class="rate-row"><span>${esc(r.name)}${r.custom?'<small>Not included in uploaded sheet · set your own rate</small>':''}</span><span class="rate-value">${r.custom?`<input class="price-edit" data-labor-id="${esc(id)}" data-labor-bound="low" type="number" min="0" step="0.01" value="${r.low??''}" placeholder="Low" aria-label="Sheet vinyl labor low rate"> – <input class="price-edit" data-labor-id="${esc(id)}" data-labor-bound="high" type="number" min="0" step="0.01" value="${r.high??''}" placeholder="High" aria-label="Sheet vinyl labor high rate"> / sq ft`:`${money(r.low)} – ${money(r.high)} / sq ft`}</span></div>`).join('');
+    $('#laborTable').innerHTML=Object.entries(db.labor.install).map(([id,r])=>{const reference=r.miReference?`<small>Michigan-area comparison: ${money(r.miReference.low)}–${money(r.miReference.high)} / ${esc(r.miReference.unit)}. ${esc(r.miReference.note)} <a href="${esc(r.miReference.url)}" target="_blank" rel="noopener">${esc(r.miReference.source)} ↗</a></small>`:'';return `<div class="rate-row"><span>${esc(r.name)}${r.custom?`<small>Labor-only rate not in uploaded sheet · enter your own low/high rate</small>${reference}`:''}</span><span class="rate-value">${r.custom?`<input class="price-edit" data-labor-id="${esc(id)}" data-labor-bound="low" type="number" min="0" step="0.01" value="${r.low??''}" placeholder="Low" aria-label="${esc(r.name)} low rate"> – <input class="price-edit" data-labor-id="${esc(id)}" data-labor-bound="high" type="number" min="0" step="0.01" value="${r.high??''}" placeholder="High" aria-label="${esc(r.name)} high rate"> / sq ft`:`${money(r.low)} – ${money(r.high)} / sq ft`}</span></div>`;}).join('');
     $('#removalTable').innerHTML=Object.entries(db.labor.removal).map(([id,r])=>`<div class="rate-row"><span>${esc(r.name)}</span><span class="rate-value">${money(r.low)} – ${money(r.high)} / sq ft</span></div>`).join('');
     $('#materialTable').innerHTML=db.materials.map(m=>{
       const links=storeLinks(m.query||m.name); const supplied=(m.sources||[]).filter(s=>s.url);
@@ -258,7 +338,7 @@
       {name:'address',label:'Job address (optional)',placeholder:'Street address'},
       {name:'status',label:'Project stage',type:'select',options:()=>['Lead','Measure scheduled','Estimate sent','Approved','Materials ordered','Installation','Complete'].map(x=>[x,x])},
       {name:'floorType',label:'Flooring type',type:'select',options:()=>floorTypeOptions().map(o=>[o.label,o.label]),empty:'Not selected yet'},
-      {name:'area',label:'Approx. area (sq ft)',type:'number',min:0,placeholder:'500'},
+      {name:'area',label:'Floor area (sq ft)',type:'number',min:0,placeholder:'500'},
       {name:'plannedDate',label:'Target / next date',type:'date'},
       {name:'materialPayer',label:'Material payer',type:'select',options:()=>[['Client','Client'],['Partner','Partner']]},
       {name:'partnerId',label:'Partner (optional)',type:'select',options:()=>db.contacts.filter(c=>c.role==='Partner').map(c=>[c.id,`${c.company||c.name}`]),empty:'No partner selected'},
@@ -277,7 +357,7 @@
     ],
     event:[
       {name:'title',label:'Event',required:true,placeholder:'Free measure · entry + living room'},
-      {name:'kind',label:'Type',type:'select',options:()=>[['measure','Measure'],['install','Installation'],['follow','Follow-up'],['other','Other']]},
+      {name:'kind',label:'Type',type:'select',options:()=>[['measure','Measure'],['install','Installation'],['repair','Subfloor repair'],['follow','Follow-up'],['other','Other']]},
       {name:'date',label:'Date',type:'date',required:true},
       {name:'time',label:'Time',type:'time'},
       {name:'projectId',label:'Project',type:'select',options:()=>db.projects.map(p=>[p.id,p.title]),empty:'No project linked'},
@@ -285,14 +365,21 @@
       {name:'notes',label:'Notes',type:'textarea',placeholder:'Access, materials to bring, callback details…'}
     ],
     room:[
-      {name:'name',label:'Room / area name',required:true,placeholder:'Kitchen'},
-      {name:'shape',label:'Room layout',type:'select',options:()=>[['rectangle','Rectangle'],['l-shape','L-shape · one rectangular cutout']]},
-      {name:'length',label:'Length (feet)',type:'number',min:0.1,step:0.1,required:true,placeholder:'12'},
-      {name:'width',label:'Width (feet)',type:'number',min:0.1,step:0.1,required:true,placeholder:'10'},
+      {name:'surfaceType',label:'Work surface',type:'select',options:()=>surfaceOptions().map(o=>[o.value,o.label])},
+      {name:'name',label:'Room / work-area name',required:true,placeholder:'Kitchen, stairs, west wall…'},
+      {name:'shape',label:'Layout',type:'select',options:()=>[['rectangle','Rectangle'],['l-shape','L-shape · one rectangular cutout']],whenSurface:'floor,subfloor-repair'},
+      {name:'length',label:'Length (feet)',type:'number',min:0.1,step:0.1,required:true,placeholder:'12',whenSurface:'floor,wall,ceiling,subfloor-repair'},
+      {name:'width',label:'Width (feet)',type:'number',min:0.1,step:0.1,required:true,placeholder:'10',whenSurface:'floor,wall,ceiling,subfloor-repair'},
       {name:'cutoutLength',label:'Cutout length (feet)',type:'number',min:0.1,step:0.1,placeholder:'4',when:'l-shape'},
       {name:'cutoutWidth',label:'Cutout width (feet)',type:'number',min:0.1,step:0.1,placeholder:'3',when:'l-shape'},
-      {name:'floorType',label:'Flooring type',type:'select',options:()=>floorTypeOptions().map(o=>[o.label,o.label]),empty:'Use project type'},
-      {name:'notes',label:'Notes',type:'textarea',placeholder:'Doorways, closets, or measure notes…'}
+      {name:'stepCount',label:'Number of steps',type:'number',min:1,step:1,required:true,placeholder:'12',whenSurface:'stairs'},
+      {name:'stairWidth',label:'Stair width (feet)',type:'number',min:0.1,step:0.1,required:true,placeholder:'3',whenSurface:'stairs'},
+      {name:'treadDepthIn',label:'Tread depth (inches)',type:'number',min:0.1,step:0.1,required:true,placeholder:'10',whenSurface:'stairs'},
+      {name:'riserHeightIn',label:'Riser height (inches)',type:'number',min:0.1,step:0.1,required:true,placeholder:'7',whenSurface:'stairs'},
+      {name:'landingLength',label:'Landing length (feet, optional)',type:'number',min:0,step:0.1,placeholder:'4',whenSurface:'stairs'},
+      {name:'landingWidth',label:'Landing width (feet, optional)',type:'number',min:0,step:0.1,placeholder:'3',whenSurface:'stairs'},
+      {name:'floorType',label:'Flooring type',type:'select',options:()=>floorTypeOptions().map(o=>[o.label,o.label]),empty:'Use project type',whenSurface:'floor,stairs,wall,ceiling'},
+      {name:'notes',label:'Notes',type:'textarea',placeholder:'Doorways, material, repair scope, or measure notes…'}
     ],
     email:[
       {name:'contactId',label:'Contact',type:'select',options:()=>db.contacts.map(c=>[c.id,`${c.name}${c.email?` · ${c.email}`:''}`]),empty:'No contact selected'},
@@ -313,31 +400,35 @@
       {name:'unit',label:'Unit',placeholder:'pack, each, set, box…'}
     ],
   };
-  function fieldHTML(f, value=''){
+  function fieldHTML(f,value=''){
     const req=f.required?'required':'';const id=`field-${f.name}`;let input='';
     if(f.type==='select'){
       const opts=typeof f.options==='function'?f.options():(f.options||[]);
       input=`<select id="${id}" name="${f.name}" ${req}>${f.empty?`<option value="">${esc(f.empty)}</option>`:''}${opts.map(o=>`<option value="${esc(o[0])}" ${String(value)===String(o[0])?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`;
-    }else if(f.type==='textarea') input=`<textarea id="${id}" name="${f.name}" placeholder="${esc(f.placeholder||'')}" ${req}>${esc(value)}</textarea>`;
+    }else if(f.type==='textarea')input=`<textarea id="${id}" name="${f.name}" placeholder="${esc(f.placeholder||'')}" ${req}>${esc(value)}</textarea>`;
     else input=`<input id="${id}" name="${f.name}" type="${f.type||'text'}" value="${esc(value)}" placeholder="${esc(f.placeholder||'')}" ${f.min!=null?`min="${f.min}"`:''} ${f.step?`step="${f.step}"`:''} ${req}>`;
-    return `<label for="${id}"${f.when?` data-when="${f.when}"`:''}>${esc(f.label)}${input}</label>`;
+    return `<label for="${id}" data-required="${f.required?'true':'false'}"${f.when?` data-when="${f.when}"`:''}${f.whenSurface?` data-when-surface="${f.whenSurface}"`:''}>${esc(f.label)}${input}</label>`;
   }
   function syncRoomShapeFields(){
-    const shape=$('#field-shape')?.value||'rectangle';
-    $$('[data-when="l-shape"]',$('#dialogFields')).forEach(label=>{const show=shape==='l-shape';label.hidden=!show;const input=$('input',label);if(input)input.required=show;});
+    const shape=$('#field-shape')?.value||'rectangle',surface=$('#field-surfaceType')?.value||'floor';
+    $$('[data-when-surface]',$('#dialogFields')).forEach(label=>{const show=label.dataset.whenSurface.split(',').includes(surface);label.hidden=!show;const input=$('input,select,textarea',label);if(input){input.required=show&&label.dataset.required==='true';input.disabled=!show;}});
+    $$('[data-when="l-shape"]',$('#dialogFields')).forEach(label=>{const show=shape==='l-shape'&&['floor','subfloor-repair'].includes(surface);label.hidden=!show;const input=$('input',label);if(input){input.required=show&&label.dataset.required==='true';input.disabled=!show;}});
+    const length=$('#field-length')?.parentElement,width=$('#field-width')?.parentElement;
+    if(length)length.firstChild.textContent=surface==='wall'?'Wall length (feet)':'Length (feet)';
+    if(width)width.firstChild.textContent=surface==='wall'?'Wall height (feet)':'Width (feet)';
   }
   function openDialog(kind,id='',opts={}){
     currentDialog={kind,id,opts};const config={project:['PROJECT','Project details'],contact:['CONTACT','Contact details'],event:['SCHEDULE','Calendar event'],room:['LAYOUT','Room measurements'],email:['EMAIL NOTE','Communication log'],line:['MATERIAL','Estimate material item'],crew:['CREW SUPPLY','Crew-list item']}[kind];
     $('#dialogEyebrow').textContent=config[0];$('#dialogTitle').textContent=id?`Edit ${config[1].toLowerCase()}`:`Add ${config[1].toLowerCase()}`;
     let record={};if(kind==='project')record=project(id)||{};if(kind==='contact')record=contact(id)||{};if(kind==='event')record=db.events.find(e=>e.id===id)||{};
-    if(kind==='room')record=opts.record||{};if(kind==='email')record=opts.record||{};if(kind==='line')record=opts.record||{unit:'sq ft',qty:1,price:0};if(kind==='crew')record=opts.record||{qty:1,unit:'each'};
+    if(kind==='room')record=opts.record||{surfaceType:'floor',shape:'rectangle'};if(kind==='email')record=opts.record||{};if(kind==='line')record=opts.record||{unit:'sq ft',qty:1,price:0};if(kind==='crew')record=opts.record||{qty:1,unit:'each'};
     if(kind==='project'&&!id){record={status:'Measure scheduled',materialPayer:'Client',plannedDate:'',floorType:''};}
     if(kind==='contact'&&!id)record={role:opts.role||'Lead',followup:''};
     if(kind==='event'&&!id)record={kind:'measure',date:todayISO(),time:'10:00',projectId:opts.projectId||'',location:'Linden'};
     currentDialog.snapshot=id?JSON.stringify(fields[kind].map(f=>record[f.name]??'')):'';
     $('#dialogFields').innerHTML=fields[kind].map(f=>fieldHTML(f,record[f.name]??(f.name==='shape'?'rectangle':''))).join('');
     const dlg=$('#appDialog');dlg.showModal();
-    if(kind==='room'){syncRoomShapeFields();$('#field-shape').addEventListener('change',syncRoomShapeFields);}
+    if(kind==='room'){syncRoomShapeFields();$('#field-shape').addEventListener('change',syncRoomShapeFields);$('#field-surfaceType').addEventListener('change',syncRoomShapeFields);}
   }
   function saveDialog(ev){
     ev.preventDefault();if(!currentDialog)return;const {kind,id,opts}=currentDialog;if(currentDialog.conflict){toast('This record changed in another tab. Copy your edits, then reopen it.');return;}const form=new FormData($('#dialogForm'));const obj={};for(const f of fields[kind])obj[f.name]=form.get(f.name)||'';
@@ -350,14 +441,24 @@
     }else if(kind==='event'){
       if(id)Object.assign(db.events.find(e=>e.id===id),obj);else db.events.push({...obj,id:uid(),status:'Planned'});
     }else if(kind==='room'){
-      const p=project(opts.projectId||selectedLayoutProject);if(!p){toast('Choose a project first.');return;}p.rooms=p.rooms||[];const len=Number(obj.length)||0,wid=Number(obj.width)||0;obj.length=len;obj.width=wid;obj.shape=obj.shape||'rectangle';
-      if(!len||!wid){toast('Enter a length and width greater than zero.');return;}
-      if(obj.shape==='l-shape'){
-        obj.cutoutLength=Number(obj.cutoutLength)||0;obj.cutoutWidth=Number(obj.cutoutWidth)||0;
-        if(!(obj.cutoutLength>0&&obj.cutoutWidth>0&&obj.cutoutLength<len&&obj.cutoutWidth<wid)){toast('For an L-shape, both cutout dimensions must be greater than zero and smaller than the outer room dimensions.');return;}
-      }else{obj.cutoutLength=0;obj.cutoutWidth=0;}
-      obj.area=roomArea(len,wid,obj.shape,obj.cutoutLength,obj.cutoutWidth);
-      if(opts.id){const r=p.rooms.find(x=>x.id===opts.id);if(!r)return;Object.assign(r,obj);}else p.rooms.push({...obj,id:uid()});p.area=Math.round(p.rooms.reduce((sum,r)=>sum+roomArea(r.length,r.width,r.shape,r.cutoutLength,r.cutoutWidth),0)*100)/100;
+      const p=project(opts.projectId||selectedLayoutProject);if(!p){toast('Choose a project first.');return;}p.rooms=p.rooms||[];const priorRoom=opts.id?p.rooms.find(x=>x.id===opts.id):null;const wasFloor=priorRoom&&surfaceTypeOf(priorRoom)==='floor';obj.surfaceType=obj.surfaceType||'floor';obj.shape=obj.shape||'rectangle';
+      if(obj.surfaceType==='stairs'){
+        obj.stepCount=Number(obj.stepCount)||0;obj.stairWidth=Number(obj.stairWidth)||0;obj.treadDepthIn=Number(obj.treadDepthIn)||0;obj.riserHeightIn=Number(obj.riserHeightIn)||0;obj.landingLength=Number(obj.landingLength)||0;obj.landingWidth=Number(obj.landingWidth)||0;
+        if(!Number.isInteger(obj.stepCount)||obj.stepCount<1||obj.stairWidth<=0||obj.treadDepthIn<=0||obj.riserHeightIn<=0){toast('Enter a whole step count and positive stair width, tread depth, and riser height.');return;}
+        if((obj.landingLength>0)!==(obj.landingWidth>0)){toast('Enter both landing dimensions, or leave both blank.');return;}
+        obj.length=0;obj.width=0;obj.shape='rectangle';obj.cutoutLength=0;obj.cutoutWidth=0;
+      }else{
+        const len=Number(obj.length)||0,wid=Number(obj.width)||0;obj.length=len;obj.width=wid;
+        if(!len||!wid){toast('Enter a length and width greater than zero.');return;}
+        if(!['floor','subfloor-repair'].includes(obj.surfaceType))obj.shape='rectangle';
+        if(obj.shape==='l-shape'){
+          obj.cutoutLength=Number(obj.cutoutLength)||0;obj.cutoutWidth=Number(obj.cutoutWidth)||0;
+          if(!(obj.cutoutLength>0&&obj.cutoutWidth>0&&obj.cutoutLength<len&&obj.cutoutWidth<wid)){toast('For an L-shape, both cutout dimensions must be greater than zero and smaller than the outer room dimensions.');return;}
+        }else{obj.shape='rectangle';obj.cutoutLength=0;obj.cutoutWidth=0;}
+        obj.stepCount=0;obj.stairWidth=0;obj.treadDepthIn=0;obj.riserHeightIn=0;obj.landingLength=0;obj.landingWidth=0;
+      }
+      obj.area=measuredRoomArea(obj);
+      if(opts.id){const r=p.rooms.find(x=>x.id===opts.id);if(!r)return;Object.assign(r,obj);}else p.rooms.push({...obj,id:uid()});if(p.rooms.some(r=>surfaceTypeOf(r)==='floor'))p.area=projectFloorArea(p);else if(obj.surfaceType==='floor'||wasFloor)p.area=0;
     }else if(kind==='email'){
       const c=contact(obj.contactId);db.mailLog.unshift({id:uid(),date:todayISO(),contact:c?.name||'No contact',subject:obj.subject,body:obj.body});
     }else if(kind==='line'){
@@ -373,7 +474,7 @@
     if(kind==='project')db.projects=db.projects.filter(x=>x.id!==id);
     if(kind==='contact')db.contacts=db.contacts.filter(x=>x.id!==id);
     if(kind==='event')db.events=db.events.filter(x=>x.id!==id);
-    if(kind==='room'){const p=project(roomProjectId||selectedLayoutProject);if(p){p.rooms=(p.rooms||[]).filter(x=>x.id!==id);p.area=Math.round(p.rooms.reduce((sum,r)=>sum+roomArea(r.length,r.width,r.shape,r.cutoutLength,r.cutoutWidth),0)*100)/100;}}
+    if(kind==='room'){const p=project(roomProjectId||selectedLayoutProject);if(p){const removed=p.rooms.find(x=>x.id===id);p.rooms=(p.rooms||[]).filter(x=>x.id!==id);if(p.rooms.some(r=>surfaceTypeOf(r)==='floor'))p.area=projectFloorArea(p);else if(removed&&surfaceTypeOf(removed)==='floor')p.area=0;}}
     if(!save())return;renderAll();toast('Removed.');
   }
   function setSidebarOpen(open){const sidebar=$('#sidebar'),menu=$('#mobileMenu'),backdrop=$('#sidebarBackdrop');sidebar.classList.toggle('open',open);backdrop.hidden=!open;menu.setAttribute('aria-expanded',String(open));document.body.classList.toggle('nav-open',open);}
@@ -386,8 +487,8 @@
   }
   function confirmDiscardEstimate(){if(!lastEstimate)return true;const draft=homeDepotDraft.estimateId===lastEstimate.id&&homeDepotDraft.text.trim();const dirty=savedEstimateSnapshot===null||JSON.stringify(lastEstimate)!==savedEstimateSnapshot||draft;return !dirty||confirm('Discard unsaved estimate, crew-list, or pasted-list changes? Save to project first to keep them.');}
   function clearEstimateResult(){lastEstimate=null;savedEstimateSnapshot=null;projectCrewSnapshot='null';$('#estimateResult').className='estimate-result empty-result';$('#estimateResult').innerHTML='<div class="empty-illustration">$</div><h2>Your estimate appears here</h2><p>Choose the floor, area, and payer to see material, labor, removal, and trim line items with shopping links.</p>';}
-  function goEstimate(projectId){if(!confirmDiscardEstimate())return false;clearEstimateResult();switchView('estimates');if(projectId){$('#estProject').value=projectId;const p=project(projectId);if(p){$('#estArea').value=p.area||500;$('#estPayer').value=p.materialPayer||'Client';$('#estType').value=categoryIdFromName(p.floorType)||'auto';if(p.conditions?.toLowerCase().includes('pet'))$('#estCondition').value='pets';renderMaterialOptions();}}return true;}
-  function openSavedEstimate(projectId){const p=project(projectId);const saved=p?.estimates?.[0];if(!saved){goEstimate(projectId);return;}if(!goEstimate(projectId))return;savedEstimateSnapshot=JSON.stringify(saved);projectCrewSnapshot=JSON.stringify(p.crewItems??null);lastEstimate={...structuredClone(saved),projectId};if(Array.isArray(p.crewItems))lastEstimate.crewItems=structuredClone(p.crewItems);if(!Array.isArray(lastEstimate.crewItems))lastEstimate.crewItems=buildCrewItems(lastEstimate.type);$('#estRoom').value=saved.room||'Room';$('#estArea').value=saved.area||'';$('#estPayer').value=saved.payer||'Client';$('#estType').value=saved.type||'auto';renderMaterialOptions();refreshEstimateTotals();renderEstimateResult();}
+  function goEstimate(projectId){if(!confirmDiscardEstimate())return false;clearEstimateResult();switchView('estimates');if(projectId){$('#estProject').value=projectId;const p=project(projectId);if(p){$('#estArea').value=p.area||500;$('#estPayer').value=p.materialPayer||'Client';$('#estType').value=categoryIdFromName(p.floorType)||'auto';if(p.conditions?.toLowerCase().includes('pet'))$('#estCondition').value='pets';renderEstimateLayoutRooms('');if(p.rooms?.length){const key=layoutRoomKey(p.rooms[0],0);$('#estLayoutRoom').value=key;applyEstimateLayoutRoom(key);}else{$('#estSurface').value='floor';$('#estRoom').value='Main room';updateEstimateSurfaceFields();renderMaterialOptions();}}}return true;}
+  function openSavedEstimate(projectId){const p=project(projectId);const saved=p?.estimates?.[0];if(!saved){goEstimate(projectId);return;}if(!goEstimate(projectId))return;savedEstimateSnapshot=JSON.stringify(saved);projectCrewSnapshot=JSON.stringify(p.crewItems??null);lastEstimate={...structuredClone(saved),projectId,workSurface:saved.workSurface||'floor'};if(Array.isArray(p.crewItems))lastEstimate.crewItems=structuredClone(p.crewItems);if(!Array.isArray(lastEstimate.crewItems))lastEstimate.crewItems=buildCrewItems(lastEstimate.type,lastEstimate.workSurface);$('#estRoom').value=saved.room||'Room';$('#estArea').value=saved.area||'';$('#estPayer').value=saved.payer||'Client';$('#estType').value=saved.type||'auto';$('#estSurface').value=saved.workSurface||'floor';$('#estStairSteps').value=saved.stairCount||'';$('#estStairWidth').value=saved.stairWidth||'';$('#estRepairMaterial').value=saved.repairMaterial||'Subfloor repair materials';renderEstimateLayoutRooms(saved.roomId||'');$('#estLayoutRoom').value=saved.roomId||'';updateEstimateSurfaceFields();renderMaterialOptions();refreshEstimateTotals();renderEstimateResult();}
   function categoryIdFromName(name){const x=String(name||'').toLowerCase();if(x.includes('lvp')||x.includes('vinyl'))return x.includes('sheet')?'sheet-vinyl':'lvp';if(x.includes('laminate'))return 'laminate';if(x.includes('engineered'))return 'engineered';if(x.includes('solid'))return 'solid';if(x.includes('tile'))return 'tile';if(x.includes('carpet'))return 'carpet';return '';}
   function goLayout(projectId){switchView('layouts');selectedLayoutProject=projectId||selectedLayoutProject||db.projects[0]?.id||'';renderLayouts();}
   function recommendation(){const id=chooseType();return id;}
@@ -397,10 +498,11 @@
     if(room&&Number(room.length)>0&&Number(room.width)>0)return {feet:Math.round((2*(Number(room.length)+Number(room.width)))*100)/100,source:'measured room dimensions'};
     return {feet:Math.round(4*Math.sqrt(Math.max(0,area))),source:'rough square-room estimate'};
   }
-  function buildCrewItems(type){
+  function buildCrewItems(type,surface='floor'){
     const common=[['Razor knife blades','pack',1],['Dust masks / respirators','pack',1],['Painter’s tape','roll',1],['Knee pads','pair',1],['Shop-vac bags / filters','pack',1]];
     const byType={lvp:[['Tapping block + pull bar set','set',1],['Flooring spacers','set',1],['Oscillating multi-tool blades','pack',1]],laminate:[['Tapping block + pull bar set','set',1],['Flooring spacers','set',1],['Oscillating multi-tool blades','pack',1]],engineered:[['Flooring nailer / stapler','tool',1],['Tapping block','set',1]],solid:[['Flooring nailer / stapler','tool',1],['Tapping block','set',1]],tile:[['Mixing paddle','tool',1],['Grout sponges','each',2],['Diamond blade','each',1]],carpet:[['Knee kicker / stretcher set','tool',1],['Carpet knife blades','pack',1],['Wall trimmer blades','pack',1]],'sheet-vinyl':[['Flooring roller','tool',1],['Hook blades','pack',1],['Seam roller','tool',1]]};
-    return [...common,...(byType[type]||[])].map(([name,unit,qty])=>({id:uid(),name,product:'',qty,unit,hdUrl:''}));
+    const bySurface={stairs:[['Stair gauge / tread template','tool',1]],wall:[['Manufacturer-approved adhesive applicator','tool',1]],ceiling:[['Overhead adhesive applicator / support','tool',1]],'subfloor-repair':[['Pry bar / subfloor removal tool','tool',1],['Oscillating tool blades','pack',1],['Screw-gun bits','pack',1]]};
+    return [...common,...(byType[type]||[]),...(bySurface[surface]||[])].map(([name,unit,qty])=>({id:uid(),name,product:'',qty,unit,hdUrl:''}));
   }
   function jobConsumableLines(type,area,projectId,roomName,payer){
     const perimeter=estimatePerimeter(area,projectId,roomName);const trimBoxes=Math.max(1,Math.ceil(perimeter.feet/100));const caulkTubes=Math.max(1,Math.ceil(perimeter.feet/40));const fasteners=[];
@@ -436,7 +538,7 @@
     return `<section class="specialty-floor-links"><div><p class="eyebrow">CUSTOMER FLOORING OPTIONS</p><b>Want a specialty or more decorative floor?</b><small>These are additional showroom/store links for the flooring selection only. Confirm product, current price, and availability with the store.</small></div><div class="specialty-link-list">${links.map(x=>`<a class="mini-btn" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)} ↗</a>`).join('')}</div></section>`;
   }
   function renderCrewSupplies(e){
-    e.crewItems=e.crewItems||buildCrewItems(e.type);
+    e.crewItems=e.crewItems||buildCrewItems(e.type,e.workSurface||'floor');
     const rows=e.crewItems.map((item,index)=>`<article class="crew-row"><div class="crew-item-main"><b>${esc(item.name)}</b>${item.product?`<small>${esc(item.product)}</small>`:''}</div><label>Planned need<input class="crew-edit" data-crew-index="${index}" data-crew-key="qty" type="number" min="0" step="any" value="${esc(item.qty)}" aria-label="Quantity needed for ${esc(item.name)}"></label><label>Unit<input class="crew-edit" data-crew-index="${index}" data-crew-key="unit" value="${esc(item.unit||'')}" aria-label="Unit for ${esc(item.name)}"></label><div class="crew-row-actions"><a class="mini-btn" href="${esc(itemStoreUrl(item))}" target="_blank" rel="noopener">Search Home Depot ↗</a><button class="mini-btn" data-edit-crew="${index}" aria-label="Edit ${esc(item.name)}">Edit</button><button class="mini-btn danger-btn" data-remove-crew="${index}" aria-label="Remove ${esc(item.name)} from this crew list">Remove</button></div></article>`).join('');
     return `<section class="crew-supply-panel" id="internalSupplies"><div class="crew-panel-head"><div><p class="eyebrow">OWNER / CREW · NOT CLIENT-BILLABLE</p><h3>My crew supplies for this job</h3></div><div class="crew-panel-actions"><button id="copyCrewList" class="mini-btn" type="button">Copy crew list for ordering</button><button id="addCrewItem" class="mini-btn" type="button">＋ Add supply</button></div></div><p>One crew list is shared by this job’s estimates. Keep tools, PPE and replaceables separate from customer materials; crew supplies never affect client totals.</p><div class="crew-list">${rows}</div><p class="crew-note">The copied list includes planned quantities and Home Depot search links. Confirm what you need and review the product, price, and availability before ordering. It does not sync a cart.</p></section>`;
   }
@@ -445,13 +547,14 @@
   }
   function updateCrewItem(input){const item=lastEstimate?.crewItems?.[Number(input.dataset.crewIndex)];if(!item)return;const key=input.dataset.crewKey;if(key==='qty')item.qty=Math.max(0,Number(input.value)||0);else if(key==='unit')item.unit=input.value.trim();renderEstimateResult();}
   function buildEstimate(){
-    if(!confirmDiscardEstimate())return;const type=recommendation();const chosenId=$('#estMaterial').value;const main=material(chosenId)||materialForType(type);
+    if(!confirmDiscardEstimate())return;const type=recommendation(),workSurface=$('#estSurface').value||'floor';const chosenId=$('#estMaterial').value;const main=material(chosenId)||materialForType(type);
     const area=Math.max(0,Number($('#estArea').value)||0);if(!area){toast('Enter an area greater than zero.');return;}
     const waste=Math.max(0,Number($('#estWaste').value)||0)/100;const qty=Math.round(area*(1+waste)*100)/100;
-    const unitPrice=Math.max(0,Number($('#estUnitPrice').value)||0);const payer=$('#estPayer').value;const projectId=$('#estProject').value;const roomName=$('#estRoom').value||'Room';const town=project(projectId)?.town||'Linden, MI';
-    const items=[{id:'floor',name:main.name,product:main.product,qty,unit:main.unit,price:unitPrice,kind:'material',payer,required:true,shop:'homedepot'}];
-    if(['lvp','laminate','engineered'].includes(type))items.push(accessoryLine('underlay','Underlayment (if required)','Foam / moisture-barrier underlayment',qty,'sq ft',payer,'Remove if the selected floor has attached pad or its manufacturer does not require underlayment.',material('underlay').price));
-    if(type==='carpet'){
+    const unitPrice=Math.max(0,Number($('#estUnitPrice').value)||0);const payer=$('#estPayer').value;const projectId=$('#estProject').value;const roomName=$('#estRoom').value||'Work area';const town=project(projectId)?.town||'Linden, MI';
+    const repairMaterial=$('#estRepairMaterial').value.trim()||'Subfloor repair materials';const stepCount=Math.max(0,Number($('#estStairSteps').value)||0),stairWidth=Math.max(0,Number($('#estStairWidth').value)||0);
+    const items=workSurface==='subfloor-repair'?[{id:'subfloor-material',name:repairMaterial,product:repairMaterial,qty,unit:'sq ft',price:unitPrice,kind:'material',payer,required:true,shop:'homedepot'}]:[{id:'floor',name:main.name,product:main.product,qty,unit:main.unit,price:unitPrice,kind:'material',payer,required:true,shop:'homedepot'}];
+    if(workSurface==='floor'&&['lvp','laminate','engineered'].includes(type))items.push(accessoryLine('underlay','Underlayment (if required)','Foam / moisture-barrier underlayment',qty,'sq ft',payer,'Remove if the selected floor has attached pad or its manufacturer does not require underlayment.',material('underlay').price));
+    if(type==='carpet'&&workSurface==='floor'){
       const edge=estimatePerimeter(area,projectId,roomName);
       items.push(accessoryLine('pad','Carpet pad',material('pad').product,qty,'sq ft',payer,'Confirm pad type, density, moisture barrier, and warranty.',material('pad').price));
       items.push(accessoryLine('tack-strip','Tack strip','Perimeter tack strip',edge.feet,'linear ft',payer,`Perimeter based on ${edge.source}; adjust for doorways, closets, and actual wall runs.`));
@@ -464,35 +567,49 @@
       items.push(accessoryLine('tile-substrate','Backer board or uncoupling membrane','Use the substrate system required for the site and tile',0,'sq ft',payer,'Conditional: confirm subfloor, wet-area needs, and manufacturer instructions; do not add both systems by default.'));
       items.push(accessoryLine('tile-edge','Tile edge trim / profile','Metal or matching edge profile',0,'linear ft',payer,'Conditional: measure exposed tile edges and enter the product/price.'));
     }
-    if(type==='sheet-vinyl'){
+    if(type==='sheet-vinyl'&&workSurface!=='subfloor-repair'){
       items.push(accessoryLine('sheet-adhesive','Sheet-vinyl adhesive','Only if the selected product/install method requires it',0,'gallon',payer,'Conditional: follow the flooring manufacturer’s adhesive and coverage instructions.'));
       items.push(accessoryLine('sheet-seam','Sheet-vinyl seam sealer','Only where seams are present',0,'bottle',payer,'Conditional: enter quantity and current price when the layout needs a seam.'));
     }
-    items.push(accessoryLine('floor-prep','Floor patch / leveling compound','Subfloor patch or self-leveler',0,'bag',payer,'Conditional: add only after checking flatness, damage, and product tolerances.'));
-    items.push(accessoryLine('moisture-barrier','Moisture barrier / vapor retarder','Use only when required by substrate and flooring system',0,'roll',payer,'Conditional: check concrete/subfloor moisture and manufacturer instructions; do not double-count a combined underlayment.'));
-    items.push(accessoryLine('base-shoe','Base shoe / quarter-round','Finish trim at the room perimeter',0,'linear ft',payer,'Conditional: measure actual wall runs and confirm whether existing baseboard is staying.'));
-    items.push(...jobConsumableLines(type,area,projectId,roomName,payer));
-    const trimFeet=$('#estTrim').checked?Math.max(0,Number($('#estTrimFeet').value)||0):0;
+    if(workSurface==='floor'){
+      items.push(accessoryLine('floor-prep','Floor patch / leveling compound','Subfloor patch or self-leveler',0,'bag',payer,'Conditional: add only after checking flatness, damage, and product tolerances.'));
+      items.push(accessoryLine('moisture-barrier','Moisture barrier / vapor retarder','Use only when required by substrate and flooring system',0,'roll',payer,'Conditional: check concrete/subfloor moisture and manufacturer instructions; do not double-count a combined underlayment.'));
+      items.push(accessoryLine('base-shoe','Base shoe / quarter-round','Finish trim at the room perimeter',0,'linear ft',payer,'Conditional: measure actual wall runs and confirm whether existing baseboard is staying.'));
+      items.push(...jobConsumableLines(type,area,projectId,roomName,payer));
+    }else if(workSurface==='stairs'){
+      const nosingFeet=Math.round(stepCount*stairWidth*100)/100;
+      items.push(accessoryLine('stair-nosing','Stair nosing / tread edge','Measure each tread and confirm compatible profile',nosingFeet,'linear ft',payer,'Calculated from step count × stair width when those values came from a layout; verify actual nosing runs.'));
+      items.push(accessoryLine('stair-adhesive','Manufacturer-approved stair adhesive / fasteners','Use only the product and method approved for the selected flooring',0,'container',payer,'Conditional: verify stair substrate, product instructions, and coverage.'));
+    }else if(workSurface==='wall'||workSurface==='ceiling'){
+      items.push(accessoryLine('surface-adhesive',`Approved ${surfaceLabel(workSurface).toLowerCase()} adhesive / fasteners`,'Use only a product rated for this surface and finish',0,'container',payer,'Conditional: confirm the flooring manufacturer permits this wall/ceiling application and follow its fastening instructions.'));
+    }else if(workSurface==='subfloor-repair'){
+      items.push(accessoryLine('subfloor-fasteners','Subfloor screws / fasteners','Confirm panel, joist, and fastening schedule',0,'box',payer,'Conditional: quantity and spacing depend on the repair and applicable installation requirements.'));
+      items.push(accessoryLine('subfloor-adhesive','Subfloor adhesive','Use only when the repair method calls for it',0,'tube',payer,'Conditional: confirm compatibility and coverage for the subfloor repair.'));
+    }
+    const trimFeet=workSurface==='floor'&&$('#estTrim').checked?Math.max(0,Number($('#estTrimFeet').value)||0):0;
     if(trimFeet>0)items.push(accessoryLine('trim','Trim / transitions',material('trim').product,trimFeet,'linear ft',payer,'Based on the footage entered; confirm each doorway/profile.',material('trim').price));
-    const rate=laborInstallFor(type);const laborLow=rate?.low==null?null:Number(rate.low);const laborHigh=rate?.high==null?null:Number(rate.high);
-    const existing=$('#estExisting').value;const remove=$('#estTearout').checked?db.labor.removal[existing]:null;
-    const itemTotal=items.reduce((s,x)=>s+x.qty*x.price,0);const laborMin=laborLow==null?null:area*laborLow;const laborMax=laborHigh==null?null:area*laborHigh;
+    const rate=laborForSurface(workSurface,type);const laborLow=rate?.low==null?null:Number(rate.low);const laborHigh=rate?.high==null?null:Number(rate.high);
+    const existing=$('#estExisting').value;const remove=workSurface==='floor'&&$('#estTearout').checked?db.labor.removal[existing]:null;
+    const itemTotal=items.reduce((sum,item)=>sum+item.qty*item.price,0);const laborMin=laborLow==null?null:area*laborLow;const laborMax=laborHigh==null?null:area*laborHigh;
     const removeMin=remove?area*Number(remove.low):0;const removeMax=remove?area*Number(remove.high):0;
     const clientMaterials=payer==='Client'?itemTotal:0;const partnerMaterials=payer==='Partner'?itemTotal:0;
     const clientMin=(laborMin??0)+removeMin+clientMaterials;const clientMax=(laborMax??0)+removeMax+clientMaterials;
-    savedEstimateSnapshot=null;projectCrewSnapshot=JSON.stringify(project(projectId)?.crewItems??null);lastEstimate={id:uid(),date:todayISO(),label:$('#estLabel').value||'Flooring estimate',projectId,room:roomName,type,area,waste,payer,town,mainMaterialId:main.id,items,crewItems:Array.isArray(project(projectId)?.crewItems)?structuredClone(project(projectId).crewItems):buildCrewItems(type),laborMin,laborMax,removeMin,removeMax,removeName:remove?.name||'',clientMin,clientMax,partnerMaterials};
+    savedEstimateSnapshot=null;projectCrewSnapshot=JSON.stringify(project(projectId)?.crewItems??null);lastEstimate={id:uid(),date:todayISO(),label:$('#estLabel').value||`${surfaceLabel(workSurface)} estimate`,projectId,room:roomName,roomId:$('#estLayoutRoom').value||'',workSurface,type,area,waste,payer,town,mainMaterialId:workSurface==='subfloor-repair'?'subfloor-repair':main.id,repairMaterial,stairCount:stepCount,stairWidth,items,crewItems:Array.isArray(project(projectId)?.crewItems)?structuredClone(project(projectId).crewItems):buildCrewItems(type,workSurface),laborMin,laborMax,removeMin,removeMax,removeName:remove?.name||'',clientMin,clientMax,partnerMaterials};
     renderEstimateResult();
   }
   function renderEstimateResult(){
-    const e=lastEstimate;if(!e)return;const rate=laborInstallFor(e.type);const installText=e.laborMin==null?'Labor rate needed':`${money(rate.low)}–${money(rate.high)} / sq ft`;
+    const e=lastEstimate;if(!e)return;const surface=e.workSurface||'floor',rate=laborForSurface(surface,e.type);const rateUnit=rate?.unit||'sq ft';const installText=e.laborMin==null?'Labor rate needed':`${money(rate.low)}–${money(rate.high)} / ${rateUnit}`;
     const rows=e.items.map((it,idx)=>`<div class="breakdown-row"><div><span>${esc(it.name)}</span><small>${esc(it.product)} · <input class="line-edit" data-line="${idx}" data-key="qty" type="number" min="0" step="0.01" value="${it.qty}" aria-label="Quantity for ${esc(it.name)}"> ${esc(it.unit)} × <input class="line-edit" data-line="${idx}" data-key="price" type="number" min="0" step="0.01" value="${Number(it.price).toFixed(2)}" aria-label="Unit price for ${esc(it.name)}"> / ${esc(it.unit)}</small>${it.note?`<span class="line-note">${esc(it.note)}</span>`:''}${Number(it.price)<=0?'<span class="line-note price-needed">Price not set — enter a current price or remove if not needed.</span>':''}<span class="payer-badge">Material payer: ${esc(it.payer)}</span></div><b>${money(it.qty*it.price)}${it.required?'':` <button class="remove-line" data-remove-line="${idx}" title="Remove material line">×</button>`}</b></div>`).join('');
     const unpriced=e.items.filter(it=>Number(it.price)<=0);const materialReview=unpriced.length?`<p class="estimate-warning">${unpriced.length} suggested supply line${unpriced.length===1?' needs':'s need'} review. Conditional or unpriced lines do not add to the total until you enter the quantity and current price. Remove anything the site or manufacturer does not require.</p>`:'';
+    const workLabel=surfaceLabel(surface),floorLabel=floorTypeOptions().find(x=>x.value===e.type)?.label||'Flooring';
+    const laborSource=rate?.custom?'custom rate from Pricing & materials':'from uploaded partner price sheet';
+    const laborWarning=e.laborMin==null?`<p class="estimate-warning">${surface==='floor'&&e.type==='sheet-vinyl'?'Sheet-vinyl labor is not listed on the uploaded sheet.':`${esc(workLabel)} labor is not listed on the uploaded sheet.`} Add your labor-only rate in Pricing & materials before quoting. ${rate?.miReference?`Lowest published Michigan-area comparison: ${money(rate.miReference.low)}–${money(rate.miReference.high)} / ${esc(rate.miReference.unit)} (${esc(rate.miReference.source)}). ${esc(rate.miReference.note)} This comparison is not added to the estimate.`:'No comparable Michigan-specific labor-only rate was found.'}</p>`:'';
     $('#estimateResult').className='estimate-result';
-    $('#estimateResult').innerHTML=`<div class="estimate-top"><div><p class="eyebrow">${esc(e.label.toUpperCase())}</p><h2>${esc(e.room)} · ${esc(floorTypeOptions().find(x=>x.value===e.type)?.label||'Flooring')}</h2><p>${esc(projectName(e.projectId))} · ${esc(e.town)} · ${e.area.toLocaleString()} sq ft · ${Math.round(e.waste*100)}% waste included</p></div><span class="tag tag-gold">PLANNING ESTIMATE</span></div><div class="estimate-total"><small>Client labor + client materials</small><strong>${e.laborMin==null?'Rate needed':`${money(e.clientMin)} – ${money(e.clientMax)}`}</strong><span>${e.payer==='Partner'?`Partner material amount shown separately: ${money(e.partnerMaterials)}`:`Materials at cost included in client range`}</span></div><div class="estimate-breakdown"><div class="breakdown-head"><span>LINE ITEM · EDIT QTY / UNIT PRICE</span><span></span><span style="text-align:right">TOTAL</span></div>${rows}<div class="breakdown-row add-line-row"><button class="mini-btn" id="addEstimateLine">＋ Add material line</button></div><div class="breakdown-row"><div><span>Installation labor</span><small>${e.area.toLocaleString()} sq ft × ${esc(installText)} · from uploaded partner price sheet</small></div><b>${e.laborMin==null?'Set labor rate':`${money(e.laborMin)} – ${money(e.laborMax)}`}</b></div>${e.removeName?`<div class="breakdown-row"><div><span>Tear-out · ${esc(e.removeName)}</span><small>${e.area.toLocaleString()} sq ft × ${money(db.labor.removal[$('#estExisting').value].low)}–${money(db.labor.removal[$('#estExisting').value].high)} / sq ft</small></div><b>${money(e.removeMin)} – ${money(e.removeMax)}</b></div>`:''}<div class="breakdown-row"><div><span>Material subtotal · ${esc(e.payer)} pays</span><small>No material markup added. Confirm actual retail price.</small></div><b>${money(e.items.reduce((s,x)=>s+x.qty*x.price,0))}</b></div></div>${renderShoppingPlan(e)}${e.laborMin==null?'<p class="estimate-warning">Sheet vinyl labor is not listed on the uploaded sheet. Add your rate in Pricing & materials before sending a quote.</p>':''}<div class="estimate-actions"><button class="btn btn-gold" id="saveEstimate">Save to project</button><button class="btn btn-outline" id="printEstimate">Print estimate</button></div><p class="estimate-warning">Estimate only; verify measurements, subfloor, trim, stairs, local tax, and current material availability before quoting.</p>`;
-    $('#estimateResult .shopping-plan-list')?.insertAdjacentHTML('afterend',renderSpecialtyFloorLinks(e.type));$('#estimateResult .store-plan')?.insertAdjacentHTML('afterend',renderCrewSupplies(e));
+    $('#estimateResult').innerHTML=`<div class="estimate-top"><div><p class="eyebrow">${esc((e.label||'Flooring estimate').toUpperCase())}</p><h2>${esc(e.room)} · ${esc(workLabel)} · ${esc(floorLabel)}</h2><p>${esc(projectName(e.projectId))} · ${esc(e.town)} · ${Number(e.area).toLocaleString()} sq ft · ${Math.round((Number(e.waste)||0)*100)}% waste included</p></div><span class="tag tag-gold">PLANNING ESTIMATE</span></div><div class="estimate-total"><small>Client labor + client materials</small><strong>${e.laborMin==null?'Rate needed':`${money(e.clientMin)} – ${money(e.clientMax)}`}</strong><span>${e.payer==='Partner'?`Partner material amount shown separately: ${money(e.partnerMaterials)}`:`Materials at cost included in client range`}</span></div><div class="estimate-breakdown"><div class="breakdown-head"><span>LINE ITEM · EDIT QTY / UNIT PRICE</span><span></span><span style="text-align:right">TOTAL</span></div>${rows}<div class="breakdown-row add-line-row"><button class="mini-btn" id="addEstimateLine">＋ Add material line</button></div><div class="breakdown-row"><div><span>${esc(workLabel)} labor</span><small>${Number(e.area).toLocaleString()} sq ft × ${esc(installText)} · ${esc(laborSource)}</small></div><b>${e.laborMin==null?'Set labor rate':`${money(e.laborMin)} – ${money(e.laborMax)}`}</b></div>${e.removeName?`<div class="breakdown-row"><div><span>Tear-out · ${esc(e.removeName)}</span><small>${Number(e.area).toLocaleString()} sq ft × ${money(db.labor.removal[$('#estExisting').value].low)}–${money(db.labor.removal[$('#estExisting').value].high)} / sq ft</small></div><b>${money(e.removeMin)} – ${money(e.removeMax)}</b></div>`:''}<div class="breakdown-row"><div><span>Material subtotal · ${esc(e.payer)} pays</span><small>No material markup added. Confirm actual retail price.</small></div><b>${money(e.items.reduce((sum,item)=>sum+item.qty*item.price,0))}</b></div></div>${renderShoppingPlan(e)}${laborWarning}<div class="estimate-actions"><button class="btn btn-gold" id="saveEstimate">Save to project</button><button class="btn btn-outline" id="printEstimate">Print estimate</button></div><p class="estimate-warning">Estimate only; verify measurements, substrate, trim, stairs, installation method, local tax, and current material availability before quoting.</p>`;
+    if(surface!=='subfloor-repair')$('#estimateResult .shopping-plan-list')?.insertAdjacentHTML('afterend',renderSpecialtyFloorLinks(e.type));$('#estimateResult .store-plan')?.insertAdjacentHTML('afterend',renderCrewSupplies(e));
     if(materialReview)$('#estimateResult .estimate-actions')?.insertAdjacentHTML('beforebegin',materialReview);
     if(e.type==='tile'){
-      const warning=document.createElement('p');warning.className='estimate-warning';warning.textContent='Thinset, grout, spacers, substrate, and edge trim are now listed in the install package. Their quantities and costs depend on tile size, joint, and subfloor; verify the allowance and enter current prices before quoting.';
+      const warning=document.createElement('p');warning.className='estimate-warning';warning.textContent='Thinset, grout, spacers, substrate, and edge trim are planning allowances. Their quantities and costs depend on tile size, joints, substrate, and surface; verify the allowance and enter current prices before quoting.';
       $('#estimateResult .estimate-actions').before(warning);
     }
   }
@@ -504,7 +621,7 @@
     if(lastEstimate?.items[idx]){lastEstimate.items[idx][key]=value;refreshEstimateTotals();renderEstimateResult();}
   }
   function saveEstimate(){
-    if(!lastEstimate)return;const p=project(lastEstimate.projectId);if(!p){toast('Link this estimate to a project before saving.');return;}if(JSON.stringify(p.crewItems??null)!==projectCrewSnapshot){toast('This job’s crew list changed in another tab. Reopen the job before saving.');return;}p.estimates=p.estimates||[];const estimateCopy={...lastEstimate,items:lastEstimate.items.map(x=>({...x})),crewItems:(lastEstimate.crewItems||[]).map(x=>({...x}))};const existing=p.estimates.findIndex(e=>e.id===lastEstimate.id);if(savedEstimateSnapshot!==null&&(existing<0||JSON.stringify(p.estimates[existing])!==savedEstimateSnapshot)){toast('This estimate changed in another tab. Copy your edits, then reopen it.');return;}if(existing>=0)p.estimates.splice(existing,1);p.estimates.unshift(estimateCopy);p.crewItems=structuredClone(estimateCopy.crewItems);p.area=lastEstimate.area;p.floorType=floorTypeOptions().find(x=>x.value===lastEstimate.type)?.label||p.floorType;p.materialPayer=lastEstimate.payer;if(!save())return;savedEstimateSnapshot=JSON.stringify(estimateCopy);projectCrewSnapshot=JSON.stringify(p.crewItems);renderAll();toast('Estimate and shared job crew list saved to project.');
+    if(!lastEstimate)return;const p=project(lastEstimate.projectId);if(!p){toast('Link this estimate to a project before saving.');return;}if(JSON.stringify(p.crewItems??null)!==projectCrewSnapshot){toast('This job’s crew list changed in another tab. Reopen the job before saving.');return;}p.estimates=p.estimates||[];const estimateCopy={...lastEstimate,items:lastEstimate.items.map(x=>({...x})),crewItems:(lastEstimate.crewItems||[]).map(x=>({...x}))};const existing=p.estimates.findIndex(e=>e.id===lastEstimate.id);if(savedEstimateSnapshot!==null&&(existing<0||JSON.stringify(p.estimates[existing])!==savedEstimateSnapshot)){toast('This estimate changed in another tab. Copy your edits, then reopen it.');return;}if(existing>=0)p.estimates.splice(existing,1);p.estimates.unshift(estimateCopy);p.crewItems=structuredClone(estimateCopy.crewItems);if((lastEstimate.workSurface||'floor')==='floor')p.area=lastEstimate.area;if(lastEstimate.workSurface!=='subfloor-repair')p.floorType=floorTypeOptions().find(x=>x.value===lastEstimate.type)?.label||p.floorType;p.materialPayer=lastEstimate.payer;if(!save())return;savedEstimateSnapshot=JSON.stringify(estimateCopy);projectCrewSnapshot=JSON.stringify(p.crewItems);renderAll();toast('Estimate and shared job crew list saved to project.');
   }
   function applyTemplate(){
     const template=$('#mailTemplate').value;const c=contact($('#mailContact').value);const n=c?.name?.split(' ')[0]||'there';
@@ -573,8 +690,10 @@
   $('#scheduleFrom').addEventListener('change',renderSchedule);$('#scheduleTo').addEventListener('change',renderSchedule);
   $('#resetScheduleDates').addEventListener('click',()=>{$('#scheduleFrom').value=todayISO();$('#scheduleTo').value=offsetDate(30);renderSchedule();});
   $('#estType').addEventListener('change',renderMaterialOptions);$('#estCondition').addEventListener('change',renderMaterialOptions);
-  $('#estMaterial').addEventListener('change',()=>{$('#estUnitPrice').value=Number(material($('#estMaterial').value)?.price||0).toFixed(2);});
-  $('#estProject').addEventListener('change',()=>{if(!confirmDiscardEstimate()){$('#estProject').value=lastEstimate?.projectId||'';return;}clearEstimateResult();const p=project($('#estProject').value);if(p){$('#estArea').value=p.area||500;$('#estPayer').value=p.materialPayer||'Client';$('#estRoom').value=p.rooms?.[0]?.name||'Main room';const type=categoryIdFromName(p.floorType);if(type)$('#estType').value=type;renderMaterialOptions();}});
+  $('#estMaterial').addEventListener('change',()=>{$('#estUnitPrice').value=$('#estSurface').value==='subfloor-repair'?'0.00':Number(material($('#estMaterial').value)?.price||0).toFixed(2);});
+  $('#estProject').addEventListener('change',()=>{if(!confirmDiscardEstimate()){$('#estProject').value=lastEstimate?.projectId||'';return;}clearEstimateResult();const p=project($('#estProject').value);renderEstimateLayoutRooms('');if(p){$('#estArea').value=p.area||500;$('#estPayer').value=p.materialPayer||'Client';$('#estRoom').value=p.rooms?.[0]?.name||'Main room';const type=categoryIdFromName(p.floorType);if(type)$('#estType').value=type;if(p.rooms?.length){const key=layoutRoomKey(p.rooms[0],0);$('#estLayoutRoom').value=key;applyEstimateLayoutRoom(key);}else{updateEstimateSurfaceFields();renderMaterialOptions();}}});
+  $('#estLayoutRoom').addEventListener('change',()=>{const key=$('#estLayoutRoom').value;if(key)applyEstimateLayoutRoom(key);});
+  $('#estSurface').addEventListener('change',()=>{const surface=$('#estSurface').value;$('#estLayoutRoom').value='';updateEstimateSurfaceFields();if(surface==='subfloor-repair')$('#estUnitPrice').value='0.00';else renderMaterialOptions();if($('#estLabel').value==='Flooring estimate')$('#estLabel').value=`${surfaceLabel(surface)} estimate`;});
   $('#runEstimate').addEventListener('click',buildEstimate);
   $('#estimateResult').addEventListener('input',e=>{if(e.target.id==='homeDepotSelectionText'&&lastEstimate)homeDepotDraft={estimateId:lastEstimate.id,text:e.target.value};});
   $('#estimateResult').addEventListener('change',e=>{if(e.target.matches('.line-edit'))updateEstimateLine(e.target);if(e.target.matches('.crew-edit'))updateCrewItem(e.target);});

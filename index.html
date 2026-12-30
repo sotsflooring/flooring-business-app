@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=office-mobile-20261230">
+  <link rel="stylesheet" href="styles.css?v=office-surfaces-20261230">
 </head>
 <body class="pin-locked">
   <section id="pinGate" class="pin-gate" aria-labelledby="pinTitle" aria-describedby="pinHint">
@@ -96,29 +96,35 @@
         </section>
 
         <section class="view" id="view-estimates">
-          <div class="page-heading"><div><p class="eyebrow">MATERIALS AT COST · LABOR FROM YOUR SHEET</p><h1>Estimate studio</h1><p class="subhead">Auto-pick a suitable material, then adjust the product, price, quantity, waste, payer, and install options.</p></div><span class="tag tag-gold">EDITABLE · NOT A FINAL QUOTE</span></div>
+          <div class="page-heading"><div><p class="eyebrow">MATERIALS AT COST · LABOR FROM YOUR SHEET</p><h1>Estimate studio</h1><p class="subhead">Estimate flooring on floors, stairs, walls, and ceilings, or build a separate subfloor-repair allowance. Pull measured areas from a project layout.</p></div><span class="tag tag-gold">EDITABLE · NOT A FINAL QUOTE</span></div>
           <div class="estimate-layout">
             <div class="card estimate-form">
-              <div class="section-title"><span class="step-num">01</span><div><h2>Tell us about the room</h2><p>Recommendations are a starting point, not a substitute for the in-home measure.</p></div></div>
+              <div class="section-title"><span class="step-num">01</span><div><h2>Describe the work area</h2><p>Choose a saved layout measurement or enter the area manually. Recommendations are a starting point, not a substitute for the in-home measure.</p></div></div>
               <label>Project<select id="estProject"></select></label>
-              <div class="form-row"><label>Room / area<input id="estRoom" value="Main room" maxlength="80"></label><label>Area (sq ft)<input id="estArea" type="number" min="1" value="500"></label></div>
-              <div class="form-row"><label>Flooring requested<select id="estType"></select></label><label>Room conditions<select id="estCondition"><option value="standard">Standard household</option><option value="pets">Pets / heavy traffic</option><option value="moisture">Moisture-prone</option><option value="budget">Budget-first</option></select></label></div>
-              <div class="suggestion-box" id="recommendationBox"></div>
-              <label>Material selection<select id="estMaterial"></select></label>
-              <div class="form-row"><label>Material price ($ / sq ft)<input id="estUnitPrice" type="number" min="0" step="0.01"></label><label>Waste allowance<select id="estWaste"><option value="5">5% · simple layout</option><option value="10" selected>10% · standard</option><option value="15">15% · complex / stairs</option></select></label></div>
-              <div class="option-box"><label class="check-row"><input id="estTearout" type="checkbox"><span><b>Include removal</b><small>Rate changes by existing flooring type.</small></span></label><label class="check-row"><input id="estTrim" type="checkbox"><span><b>Include trim / transitions</b><small>Add measured linear feet below.</small></span></label><div class="form-row extra-row"><label>Existing floor<select id="estExisting"><option value="carpet">Carpet & pad</option><option value="resilient">LVP / laminate / hardwood</option><option value="tile">Tile & mortar</option></select></label><label>Trim (linear ft)<input id="estTrimFeet" type="number" min="0" value="0"></label></div></div>
+              <label>Use a saved project layout<select id="estLayoutRoom"><option value="">Choose a project to see saved measurements</option></select></label>
+              <div class="form-row"><label>Room / area<input id="estRoom" value="Main room" maxlength="80"></label><label id="estAreaLabel">Measured area (sq ft)<input id="estArea" type="number" min="1" value="500"></label></div>
+              <label>Work surface<select id="estSurface"><option value="floor">Floor</option><option value="stairs">Stairs</option><option value="wall">Wall</option><option value="ceiling">Ceiling</option><option value="subfloor-repair">Subfloor repair</option></select></label>
+              <div id="estimateStairFields" class="form-row surface-field-group" hidden><label>Number of steps<input id="estStairSteps" type="number" min="1" step="1" placeholder="Optional; from layout when selected"></label><label>Stair width (ft)<input id="estStairWidth" type="number" min="0.1" step="0.1" placeholder="Optional; from layout when selected"></label></div>
+              <div id="estimateFinishFields">
+                <div class="form-row"><label>Flooring requested<select id="estType"></select></label><label>Room conditions<select id="estCondition"><option value="standard">Standard household</option><option value="pets">Pets / heavy traffic</option><option value="moisture">Moisture-prone</option><option value="budget">Budget-first</option></select></label></div>
+                <div class="suggestion-box" id="recommendationBox"></div>
+                <label>Material selection<select id="estMaterial"></select></label>
+              </div>
+              <div id="estimateRepairFields" class="surface-field-group" hidden><label>Repair material / scope<input id="estRepairMaterial" value="Subfloor repair materials" placeholder="e.g., replacement subfloor panels"></label><p class="fine-print">Repair material price starts at $0. Enter a current product price or add exact items after building the estimate.</p></div>
+              <div class="form-row"><label id="estUnitPriceLabel">Material price ($ / sq ft)<input id="estUnitPrice" type="number" min="0" step="0.01"></label><label>Waste allowance<select id="estWaste"><option value="5">5% · simple layout</option><option value="10" selected>10% · standard</option><option value="15">15% · complex / stairs</option></select></label></div>
+              <div class="option-box"><label id="estTearoutRow" class="check-row"><input id="estTearout" type="checkbox"><span><b>Include removal</b><small>Rate changes by existing flooring type.</small></span></label><label id="estTrimRow" class="check-row"><input id="estTrim" type="checkbox"><span><b>Include trim / transitions</b><small>Add measured linear feet below.</small></span></label><div id="estimateExistingFields" class="form-row extra-row"><label>Existing floor<select id="estExisting"><option value="carpet">Carpet & pad</option><option value="resilient">LVP / laminate / hardwood</option><option value="tile">Tile & mortar</option></select></label><label>Trim (linear ft)<input id="estTrimFeet" type="number" min="0" value="0"></label></div></div>
               <div class="payer-row"><div><b>Who pays for materials?</b><small>Material cost is separate from labor.</small></div><select id="estPayer"><option>Client</option><option>Partner</option></select></div>
               <div class="form-row"><label>Partner / company (optional)<input id="estPartnerName" placeholder="If partner pays, name them"></label><label>Estimate label<input id="estLabel" value="Flooring estimate"></label></div>
               <button id="runEstimate" class="btn btn-gold full-btn">Build estimate ↗</button>
-              <p class="fine-print">The estimate includes rough, editable allowances for common flooring consumables such as fasteners, adhesive and caulk where relevant. Confirm actual coverage, installation method and current prices. Your separate crew/tool list is not included in client totals.</p>
+              <p class="fine-print">The estimate includes rough, editable allowances for relevant flooring supplies. Stairs, walls, ceilings, and subfloor repairs use separate work-area calculations; confirm approved installation methods, actual coverage, and current prices. Your separate crew/tool list is not included in client totals.</p>
             </div>
-            <div id="estimateResult" class="estimate-result empty-result"><div class="empty-illustration">$</div><h2>Your estimate appears here</h2><p>Choose the floor, area, and payer to see material, labor, removal, and trim line items with shopping links.</p></div>
+            <div id="estimateResult" class="estimate-result empty-result"><div class="empty-illustration">$</div><h2>Your estimate appears here</h2><p>Choose a work surface, area, and payer to see editable material and labor line items with shopping links.</p></div>
           </div>
         </section>
 
         <section class="view" id="view-layouts">
-          <div class="page-heading"><div><p class="eyebrow">MEASUREMENTS THAT FOLLOW THE JOB</p><h1>Layouts</h1><p class="subhead">Create proportional room plans for rectangles or L-shapes, subtract a measured corner cutout, and print a clean site-measure sheet.</p></div><button class="btn btn-outline" id="printLayout">⎙ Print layout</button></div>
-          <div class="layout-toolbar card"><label>Project<select id="layoutProject"></select></label><button class="btn btn-gold" data-action="new-room">＋ Add room</button></div>
+          <div class="page-heading"><div><p class="eyebrow">MEASUREMENTS THAT FOLLOW THE JOB</p><h1>Layouts</h1><p class="subhead">Measure rectangular or L-shaped floors and repair zones, wall elevations, ceilings, and stairs. Net surface areas stay labeled separately for estimates.</p></div><button class="btn btn-outline" id="printLayout">⎙ Print layout</button></div>
+          <div class="layout-toolbar card"><label>Project<select id="layoutProject"></select></label><button class="btn btn-gold" data-action="new-room">＋ Add work area</button></div>
           <div class="layout-summary" id="layoutSummary"></div><div id="roomsList" class="rooms-grid"></div>
         </section>
 
@@ -128,9 +134,9 @@
         </section>
 
         <section class="view" id="view-pricing">
-          <div class="page-heading"><div><p class="eyebrow">PRICING CONTROL CENTER</p><h1>Pricing & materials</h1><p class="subhead">Your uploaded sheet sets the labor ranges. Michigan material benchmarks are editable and have source links attached.</p></div><button class="btn btn-outline" id="resetPrices">Restore current defaults</button></div>
-          <div class="pricing-note"><span class="note-icon">$</span><div><b>Pricing-sheet rule</b><p>The attached partner sheet is installation and tear-out labor only. Material lines are separate at cost; estimates show the selected material payer.</p></div></div>
-          <div class="pricing-columns"><div class="card"><div class="card-head"><div><p class="eyebrow">INSTALL LABOR · PER SQ FT</p><h2>Rates from your sheet</h2></div><span class="tag tag-blue">USER-SUPPLIED</span></div><div id="laborTable" class="rate-list"></div></div><div class="card"><div class="card-head"><div><p class="eyebrow">REMOVAL LABOR · PER SQ FT</p><h2>Tear-out rates</h2></div><span class="tag tag-blue">USER-SUPPLIED</span></div><div id="removalTable" class="rate-list"></div></div></div>
+          <div class="page-heading"><div><p class="eyebrow">PRICING CONTROL CENTER</p><h1>Pricing & materials</h1><p class="subhead">Your uploaded sheet sets the listed flooring labor ranges. Add your own rates for stairs, walls, ceilings, and subfloor repair; the lowest Michigan-area comparison and source are shown beside each.</p></div><button class="btn btn-outline" id="resetPrices">Restore current defaults</button></div>
+          <div class="pricing-note"><span class="note-icon">$</span><div><b>Pricing-sheet rule</b><p>The attached partner sheet is installation and tear-out labor only. Published Michigan-area comparisons for specialty work are shown as low-to-high installed-price references, not as labor-only rates; where materials are included or the finish is not equivalent, the reference stays out of the estimate total. Enter your own labor rate to avoid double-counting. Material lines stay separate at cost and follow the selected payer.</p></div></div>
+          <div class="pricing-columns"><div class="card"><div class="card-head"><div><p class="eyebrow">INSTALL LABOR · PER SQ FT</p><h2>Sheet rates + custom rates</h2></div><span class="tag tag-blue">USER-SUPPLIED</span></div><div id="laborTable" class="rate-list"></div></div><div class="card"><div class="card-head"><div><p class="eyebrow">REMOVAL LABOR · PER SQ FT</p><h2>Tear-out rates</h2></div><span class="tag tag-blue">USER-SUPPLIED</span></div><div id="removalTable" class="rate-list"></div></div></div>
           <div class="card materials-card"><div class="card-head"><div><p class="eyebrow">MATERIAL-ONLY PLANNING RANGES</p><h2>Material catalog</h2></div><span class="tag tag-gold">EDITABLE</span></div><p class="card-desc">Each default is the midpoint of a small set of observed product prices or a published Michigan price range—not a statistical Michigan statewide average. Source links show the products and evidence. Store, product, tax, and stock vary; verify before quoting.</p><div id="materialTable" class="material-table"></div></div>
         </section>
         <footer class="app-footer"><span>Floors built on the Rock</span><div><a href="https://sotsflooring.github.io/" target="_blank" rel="noopener">Public website ↗</a><a href="mailto:swordsofthespiritflooringllc@gmail.com">Email Nick ↗</a><a href="tel:+18105256790">(810) 525-6790</a></div></footer>
@@ -142,6 +148,6 @@
   <dialog id="photosDialog" class="photo-dialog" aria-labelledby="photoDialogTitle"><div class="photo-dialog-head"><div><p class="eyebrow">PROJECT PHOTO LOG</p><h2 id="photoDialogTitle">Project photos</h2><p>Keep a visual record of the work from start to finish.</p></div><button type="button" class="close-dialog" id="closePhotosDialog" aria-label="Close project photos">×</button></div><p class="photo-storage-note">Photos are compressed and saved in this browser. Up to four before and four after photos per project.</p><div id="projectPhotoGallery" class="project-photo-gallery"></div><input id="beforePhotoInput" type="file" accept="image/*" multiple hidden><input id="afterPhotoInput" type="file" accept="image/*" multiple hidden><div class="photo-dialog-foot"><span>Changes sync to other open tabs on this device.</span><button type="button" class="btn btn-gold btn-small" id="closePhotosDone">Done</button></div></dialog>
   <script src="access-gate.js"></script>
   <script src="pricing-data.js"></script>
-  <script src="app.js?v=office-layout-20261230"></script>
+  <script src="app.js?v=office-surfaces-20261230"></script>
 </body>
 </html>

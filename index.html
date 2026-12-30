@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=office-surfaces-20261230-drive-android-fix">
+  <link rel="stylesheet" href="styles.css?v=office-link-context-payer-20261230">
 </head>
 <body class="pin-locked">
   <section id="pinGate" class="pin-gate" aria-labelledby="pinTitle" aria-describedby="pinHint">
@@ -106,7 +106,7 @@
               <div class="section-title"><span class="step-num">01</span><div><h2>Describe the work area</h2><p>Choose a saved layout measurement or enter the area manually. Recommendations are a starting point, not a substitute for the in-home measure.</p></div></div>
               <label>Project<select id="estProject"></select></label>
               <label>Use a saved project layout<select id="estLayoutRoom"><option value="">Choose a project to see saved measurements</option></select></label>
-              <div class="form-row"><label>Room / area<input id="estRoom" value="Main room" maxlength="80"></label><label id="estAreaLabel">Measured area (sq ft)<input id="estArea" type="number" min="1" value="500"></label></div>
+              <div class="form-row"><label>Room / area<input id="estRoom" value="Main room" maxlength="80"></label><label id="estAreaLabel">Measured area (sq ft)<input id="estArea" type="number" min="1" placeholder="Enter measured area"></label></div>
               <label>Work surface<select id="estSurface"><option value="floor">Floor</option><option value="stairs">Stairs</option><option value="wall">Wall</option><option value="ceiling">Ceiling</option><option value="subfloor-repair">Subfloor repair</option></select></label>
               <div id="estimateStairFields" class="form-row surface-field-group" hidden><label>Number of steps<input id="estStairSteps" type="number" min="1" step="1" placeholder="Optional; from layout when selected"></label><label>Stair width (ft)<input id="estStairWidth" type="number" min="0.1" step="0.1" placeholder="Optional; from layout when selected"></label></div>
               <div id="estimateFinishFields">
@@ -117,7 +117,7 @@
               <div id="estimateRepairFields" class="surface-field-group" hidden><label>Repair material / scope<input id="estRepairMaterial" value="Subfloor repair materials" placeholder="e.g., replacement subfloor panels"></label><p class="fine-print">Repair material price starts at $0. Enter a current product price or add exact items after building the estimate.</p></div>
               <div class="form-row"><label id="estUnitPriceLabel">Material price ($ / sq ft)<input id="estUnitPrice" type="number" min="0" step="0.01"></label><label>Waste allowance<select id="estWaste"><option value="5">5% · simple layout</option><option value="10" selected>10% · standard</option><option value="15">15% · complex / stairs</option></select></label></div>
               <div class="option-box"><label id="estTearoutRow" class="check-row"><input id="estTearout" type="checkbox"><span><b>Include removal</b><small>Rate changes by existing flooring type.</small></span></label><label id="estTrimRow" class="check-row"><input id="estTrim" type="checkbox"><span><b>Include trim / transitions</b><small>Add measured linear feet below.</small></span></label><div id="estimateExistingFields" class="form-row extra-row"><label>Existing floor<select id="estExisting"><option value="carpet">Carpet & pad</option><option value="resilient">LVP / laminate / hardwood</option><option value="tile">Tile & mortar</option></select></label><label>Trim (linear ft)<input id="estTrimFeet" type="number" min="0" value="0"></label></div></div>
-              <div class="payer-row"><div><b>Who pays for materials?</b><small>Material cost is separate from labor.</small></div><select id="estPayer"><option>Client</option><option>Partner</option></select></div>
+              <div class="payer-row"><div><b>Who pays for materials?</b><small>Material cost is separate from labor.</small></div><select id="estPayer"><option value="Client" selected>Client</option><option value="Partner">Partner</option><option value="">Not set</option></select></div>
               <div class="form-row"><label>Partner / company (optional)<input id="estPartnerName" placeholder="If partner pays, name them"></label><label>Estimate label<input id="estLabel" value="Flooring estimate"></label></div>
               <button id="runEstimate" class="btn btn-gold full-btn">Build estimate ↗</button>
               <p class="fine-print">The estimate includes rough, editable allowances for relevant flooring supplies. Stairs, walls, ceilings, and subfloor repairs use separate work-area calculations; confirm approved installation methods, actual coverage, and current prices. Your separate crew/tool list is not included in client totals.</p>
@@ -157,6 +157,6 @@
   <script src="https://accounts.google.com/gsi/client" async defer data-google-identity></script>
   <script src="drive-config.js"></script>
   <script src="drive-sync.js?v=office-surfaces-20261230-drive-fetch-fix"></script>
-  <script src="app.js?v=office-surfaces-20261230-drive-fetch-fix"></script>
+  <script src="app.js?v=office-link-context-payer-20261230"></script>
 </body>
 </html>

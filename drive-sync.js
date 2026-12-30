@@ -252,7 +252,18 @@
     }
   }
 
-  const api = { APP_ID, DRIVE_SCOPE, GoogleDriveApi, SyncEngine, canonical, digest, graphHeads, isAncestor, validWorkspace, validSnapshot };
+  function restoredUiStatus(savedDriveState = {}) {
+    if (!savedDriveState.accountId) return { kind: 'disconnected', message: 'Saved in this browser · Google Drive not connected' };
+    const email = savedDriveState.email || 'Google Drive';
+    const lastKind = savedDriveState.lastStatus?.kind;
+    if (lastKind === 'choice' || lastKind === 'conflict') {
+      const pending = lastKind === 'choice' ? 'workspace choice' : 'sync conflict';
+      return { kind: 'reauth', message: `A saved ${pending} needs to be reloaded. Reconnect Google Drive to check the current workspace for ${email}. Local data and Drive snapshots remain unchanged.` };
+    }
+    return { kind: 'reauth', message: `Connected to ${email} · reconnect to check for newer changes.` };
+  }
+
+  const api = { APP_ID, DRIVE_SCOPE, GoogleDriveApi, SyncEngine, canonical, digest, graphHeads, isAncestor, restoredUiStatus, validWorkspace, validSnapshot };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.SotsDriveSync = api;
 })();

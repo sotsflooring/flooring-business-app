@@ -717,7 +717,7 @@
   function persistDriveState(){try{localStorage.setItem(DRIVE_STATE_KEY,JSON.stringify(savedDriveState));}catch{}}
   function paintDriveStatus(kind,message){
     const box=$('.drive-storage-note');box.dataset.state=kind;$('#driveStatusTitle').textContent=kind==='synced'?'Google Drive connected':kind==='syncing'?'Syncing to Drive…':kind==='connecting'?'Connecting to Google…':kind==='loading'?'Loading Google sign-in…':kind==='offline'?'Offline · local only':kind==='conflict'?'Sync needs your choice':kind==='choice'?'Choose a workspace':kind==='error'?'Drive sync paused':kind==='reauth'?'Reconnect Google Drive':kind==='waiting'?'Drive changes waiting':kind==='disconnected'?'Local workspace':'Workspace status';
-    $('#driveStatus').textContent=message;const connected=!!savedDriveState.accountId;$('#driveConnect').hidden=false;$('#driveConnect').textContent=connected?'Reconnect Google Drive':'Connect Google Drive';$('#driveSyncNow').hidden=!connected;$('#driveDisconnect').hidden=!connected;$('#driveResolve').hidden=!['conflict','choice'].includes(kind);if(kind==='choice'&&!$('#driveChoiceDialog').open)$('#driveChoiceDialog').showModal();
+    $('#driveStatus').textContent=message;const connected=!!savedDriveState.accountId;$('#driveConnect').hidden=false;$('#driveConnect').textContent=connected?'Reconnect Google Drive':'Connect Google Drive';$('#driveSyncNow').hidden=!connected;$('#driveDisconnect').hidden=!connected;$('#driveResolve').hidden=!['conflict','choice'].includes(kind);
     savedDriveState.lastStatus={kind,message,at:new Date().toISOString()};persistDriveState();
   }
   function dirtyWorkspaceUi(){
@@ -784,7 +784,7 @@
   $('#driveDisconnect').addEventListener('click',()=>{if(driveSyncPromise){toast('Wait for the current Drive sync to finish before disconnecting.');return;}if(!confirm('Disconnect this browser from Google Drive? Local records and existing Drive snapshots will not be deleted.'))return;clearTimeout(driveExpiryTimer);driveToken='';driveTokenExpires=0;driveEngine=null;savedDriveState={lastStatus:{kind:'disconnected',message:'Saved in this browser · Google Drive not connected'}};persistDriveState();paintDriveStatus('disconnected',savedDriveState.lastStatus.message);});
   window.addEventListener('online',()=>{if(savedDriveState.accountId)runDriveSync();});
   window.addEventListener('offline',()=>{if(savedDriveState.accountId)paintDriveStatus('offline','Offline. Local changes remain saved and will be checked after reconnecting.');});
-  if(savedDriveState.accountId){const last=savedDriveState.lastStatus;if(last?.kind==='conflict'||last?.kind==='choice')paintDriveStatus(last.kind,last.message||'Resolve the saved sync conflict before continuing.');else paintDriveStatus('reauth',`Connected to ${savedDriveState.email||'Google Drive'} · reconnect to check for newer changes.`);}else paintDriveStatus('disconnected','Saved in this browser · Google Drive not connected');
+  const startupDriveStatus=SotsDriveSync.restoredUiStatus(savedDriveState);paintDriveStatus(startupDriveStatus.kind,startupDriveStatus.message);
   ensureGoogleScript().catch(()=>{});
   setInterval(scheduleDrivePoll,1200);
   setInterval(()=>{if(savedDriveState.accountId&&driveToken&&driveTokenExpires>Date.now()+30000&&document.visibilityState==='visible'&&!['choice','conflict'].includes(savedDriveState.lastStatus?.kind))runDriveSync();},60000);

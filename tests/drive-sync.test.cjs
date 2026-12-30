@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { APP_ID, GoogleDriveApi, SyncEngine, graphHeads, validSnapshot } = require('../drive-sync.js');
+const { APP_ID, GoogleDriveApi, SyncEngine, graphHeads, restoredUiStatus, validSnapshot } = require('../drive-sync.js');
 
 let nextId = 1;
 const makeEngine = (drive, options = {}) => new SyncEngine({
@@ -55,6 +55,30 @@ test('different pricing-only workspaces require a choice before first sync', asy
   const result = await engine.sync(local);
   assert.equal(result.kind, 'choice');
   assert.equal(drive.snapshots.size, 1, 'no remote or local workspace is silently replaced');
+});
+
+test('a saved choice reloads as reconnect-needed and a fresh scan restores live conflict details', async () => {
+  const drive = new MockDrive();
+  const remote = workspace('Drive record', 'drive-project');
+  await makeEngine(drive).sync(remote);
+  const local = workspace('Local record', 'local-project');
+  const restored = restoredUiStatus({ accountId: 'synthetic-account', email: 'drive@example.test', lastStatus: { kind: 'choice', message: 'Choose which workspace to use.' } });
+  assert.equal(restored.kind, 'reauth');
+  assert.match(restored.message, /Reconnect Google Drive/);
+  assert.match(restored.message, /snapshots remain unchanged/);
+
+  const reloadedEngine = makeEngine(drive);
+  assert.equal(reloadedEngine.conflict, null, 'a reload does not invent live conflict details');
+  assert.equal(drive.snapshots.size, 1, 'reloading the status does not write snapshots');
+  assert.equal((await reloadedEngine.sync(local)).kind, 'choice', 'reconnecting and scanning reconstructs the workspace choice');
+  assert.equal(reloadedEngine.conflict.reason, 'initial-choice');
+  assert.equal(drive.snapshots.size, 1, 'the fresh scan still waits for an explicit choice');
+
+  assert.equal((await reloadedEngine.resolve(local, 'local')).kind, 'resolved');
+  const snapshots = await drive.list();
+  assert.equal(snapshots.length, 3, 'the original Drive copy, local preservation branch, and resolution checkpoint remain');
+  assert.ok(snapshots.some(item => item.data.projects[0].id === 'drive-project'));
+  assert.ok(snapshots.some(item => item.data.projects[0].id === 'local-project'));
 });
 
 test('different local and Drive workspaces require an explicit choice and retain both', async () => {

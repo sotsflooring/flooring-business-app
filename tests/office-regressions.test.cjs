@@ -30,13 +30,13 @@ test('estimate builds require a known payer and legacy unknown-payer estimates a
   assert.match(app, /if\(!\['Client','Partner'\]\.includes\(payer\)\)\{toast\('Choose Client or Partner as the material payer before building an estimate\.'/);
   assert.match(app, /if\(!\['Client','Partner'\]\.includes\(lastEstimate\.payer\)\)\{toast\('This estimate has no known material payer/);
   assert.match(app, /Payer unknown · rebuild required/);
-  assert.match(app, /Material payer is not recorded; client material total is not known\./);
-  assert.match(app, /payerUnknown\?'Unknown':it\.payer\|\|payerLabel/);
+  assert.match(app, /Material payer is not recorded\./);
+  assert.match(app, /payerLabel=payerUnknown\?'Unknown':e\.payer/);
   assert.match(html, /<option value="Client" selected>Client<\/option><option value="Partner">Partner<\/option><option value="">Not set<\/option>/);
 });
 
 test('linked project context is shown in partners and linked schedule events without merging event records', () => {
-  assert.match(app, /const linkedProjects=partner\?db\.projects\.filter\(p=>p\.partnerId===c\.id\):\[\]/);
+  assert.match(app, /linkedProjects=partner\?db\.projects\.filter\(p=>p\.partnerId===c\.id\):\[\]/);
   assert.match(app, /linkedProjects\.map\(linkedProjectMarkup\)/);
   assert.match(app, /const linkedEventProjectMarkup = e =>/);
   assert.match(app, /linkedEventProjectMarkup\(e\)/);
@@ -45,8 +45,8 @@ test('linked project context is shown in partners and linked schedule events wit
 });
 
 test('modified app script is cache-busted', () => {
-  assert.match(html, /app\.js\?v=office-auto-drive-sync-20261230/);
-  assert.match(html, /styles\.css\?v=office-mobile-vertical-20261230/);
+  assert.match(html, /app\.js\?v=office-workflows-drive-folders-20261230/);
+  assert.match(html, /styles\.css\?v=office-integrated-workflows-20261230/);
 });
 
 test('mobile project labels shrink within their grid column', () => {
@@ -65,7 +65,7 @@ test('delete controls cover every requested record type and preserve cross-page 
   assert.match(app, /targetProject\.estimates=targetProject\.estimates\.filter\(e=>e!==estimate\)/);
   assert.match(app, /Delete all layouts/);
   assert.match(app, /Delete project/);
-  assert.match(app, /Delete estimate/);
+  assert.match(app, /Delete saved estimate/);
 });
 
 test('Drive sync automatically checks successful saves and restores authorization silently', () => {
@@ -73,4 +73,32 @@ test('Drive sync automatically checks successful saves and restores authorizatio
   assert.match(app, /requestGoogleToken\('none'\)/);
   assert.match(app, /ensureGoogleScript\(\)\.then\(\(\)=>\{if\(savedDriveState\.accountId\)runDriveSync\(\);\}\)/);
   assert.match(app, /savedDriveState\.accountId&&document\.visibilityState==='visible'.*runDriveSync\(\)/);
+});
+
+
+test('next actions, actual job costs, estimate approval, and closeout tools are integrated into existing sections', () => {
+  assert.match(html, /id="actionQueue"/);
+  assert.match(app, /nextActionDate/);
+  assert.match(app, /actualMaterialCost/);
+  assert.match(app, /actualLaborCost/);
+  assert.match(app, /updateSavedEstimateStatus/);
+  assert.match(html, /id="quoteProjectTitle"/);
+  assert.match(app, /estimatePrintCopy/);
+  assert.match(app, /printCloseoutPacket/);
+  assert.match(app, /installChecklist/);
+  assert.match(app, /projectPhotoStages/);
+});
+
+test('partner referral scorecard tracks qualified weekly leads and collected labor share', () => {
+  assert.match(app, /qualifiedThisWeek/);
+  assert.match(app, /laborCollected/);
+  assert.match(app, /laborSharePercent/);
+  assert.match(app, /Share due/);
+  assert.match(html, /one qualified lead each week/);
+});
+
+test('Drive folders and project-stage attachment sync are app scoped', () => {
+  assert.match(app, /syncProjectAttachments\(db\)/);
+  assert.match(app, /organizeSnapshots\(\)/);
+  assert.match(html, /drive-folders-20261230/);
 });

@@ -20,7 +20,9 @@
   const validProject = item => hasText(item, 'id') && hasText(item, 'title') &&
     (item.rooms === undefined || validRecordList(item.rooms, room => hasText(room, 'name'))) &&
     (item.estimates === undefined || validRecordList(item.estimates, estimate => hasText(estimate, 'id') && (estimate.items === undefined || validRecordList(estimate.items)))) &&
-    (item.photos === undefined || (isRecord(item.photos) && (item.photos.before === undefined || validRecordList(item.photos.before, photo => typeof photo.dataUrl === 'string')) && (item.photos.after === undefined || validRecordList(item.photos.after, photo => typeof photo.dataUrl === 'string'))));
+    (item.photos === undefined || (isRecord(item.photos) && Object.values(item.photos).every(list => validRecordList(list, photo => typeof photo.dataUrl === 'string')))) &&
+    (item.installChecklist === undefined || isRecord(item.installChecklist)) &&
+    (item.workLog === undefined || validRecordList(item.workLog, entry => hasText(entry, 'id') && hasText(entry, 'stage') && ['note','photo'].includes(entry.kind)));
   const validContact = item => hasText(item, 'id') && hasText(item, 'name') && hasText(item, 'role');
   const validEvent = item => hasText(item, 'id') && hasText(item, 'title') && hasText(item, 'date');
   const validMailLog = item => hasText(item, 'id') && hasText(item, 'date') && ['contact','subject','body'].every(key => item[key] === undefined || typeof item[key] === 'string');
@@ -58,6 +60,7 @@
     constructor({ token, fetcher = globalThis.fetch }) {
       this.getToken = token;
       this.fetcher = fetcher;
+      this.folderCache = new Map();
     }
     async request(url, options = {}) {
       const token = await this.getToken();
@@ -71,6 +74,18 @@
       }
       return response;
     }
+    async listFiles(q, fields = 'nextPageToken,files(id,name,mimeType,appProperties,parents,createdTime,size)') {
+      const requestedFields=fields.split(',').map(value=>value.trim());const safeFields=requestedFields.includes('nextPageToken')?fields:`nextPageToken,${fields}`;
+      const files=[];let pageToken='';do{const params=new URLSearchParams({q,pageSize:'1000',fields:safeFields});if(pageToken)params.set('pageToken',pageToken);const page=await (await this.request(`https://www.googleapis.com/drive/v3/files?${params}`)).json();files.push(...(page.files||[]));pageToken=page.nextPageToken||'';if(files.length>10000)throw new Error('Drive file listing is too large to safely scan.');}while(pageToken);return files;
+    }
+    async ensureFolder(name,purpose,parentId='',tags={}) {
+      const cacheKey=[purpose,parentId,...Object.entries(tags).flat()].join(':');if(this.folderCache.has(cacheKey))return this.folderCache.get(cacheKey);
+      const props={sotsApp:APP_ID,sotsPurpose:purpose,...Object.fromEntries(Object.entries(tags).map(([k,v])=>[k,String(v)]))};const q=`mimeType='application/vnd.google-apps.folder' and appProperties has { key='sotsApp' and value='${APP_ID}' } and appProperties has { key='sotsPurpose' and value='${purpose}' } and trashed=false`;
+      const files=await this.listFiles(q,'files(id,name,parents,appProperties)');const folder=files.find(file=>Object.entries(tags).every(([k,v])=>file.appProperties?.[k]===String(v))&&(!parentId||(file.parents||[]).includes(parentId))&&(!parentId||(file.parents||[]).length===1));let id=folder?.id;
+      if(!id){const metadata={name,mimeType:'application/vnd.google-apps.folder',appProperties:props,...(parentId?{parents:[parentId]}:{})};const response=await this.request('https://www.googleapis.com/drive/v3/files?fields=id,name,mimeType,parents,appProperties',{method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8'},body:JSON.stringify(metadata)});id=(await response.json()).id;}
+      if(!id)throw new Error(`Could not create the Drive folder: ${name}`);this.folderCache.set(cacheKey,id);return id;
+    }
+    async ensureFolderStructure(){const root=await this.ensureFolder('Swords of the Spirit Flooring Office','root-folder');const snapshots=await this.ensureFolder('Workspace Snapshots','snapshot-folder',root);const attachments=await this.ensureFolder('Project Attachments','attachments-folder',root);return {root,snapshots,attachments};}
     async list() {
       const files = [];
       let pageToken = '';
@@ -79,7 +94,7 @@
           q: `appProperties has { key='sotsApp' and value='${APP_ID}' } and trashed = false`,
           pageSize: '1000',
           orderBy: 'createdTime',
-          fields: 'nextPageToken,files(id,name,mimeType,appProperties,createdTime,size)'
+          fields: 'nextPageToken,files(id,name,mimeType,appProperties,parents,createdTime,size)'
         });
         if (pageToken) params.set('pageToken', pageToken);
         const page = await (await this.request(`https://www.googleapis.com/drive/v3/files?${params}`)).json();
@@ -90,6 +105,7 @@
       const snapshots = [];
       for (const file of files) {
         if (file.appProperties?.sotsApp !== APP_ID) continue;
+        if (file.mimeType === 'application/vnd.google-apps.folder' || file.appProperties?.sotsPurpose === 'project-attachment') continue;
         if (file.mimeType !== 'application/json') throw new Error('Drive history contains an app-tagged file with an unexpected type. Sync paused; no files were overwritten.');
         if (Number(file.size) > MAX_SNAPSHOT_BYTES) throw new Error('A Drive snapshot is too large to safely load here. No data was changed.');
         const response = await this.request(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`);
@@ -100,13 +116,13 @@
         }
         const actualHash = await digest(snapshot.data);
         if (actualHash !== snapshot.dataHash) throw new Error('A Drive snapshot failed its integrity check. Sync paused; no files were overwritten.');
-        snapshots.push({ ...snapshot, driveCreatedTime: file.createdTime || '' });
+        snapshots.push({ ...snapshot, driveFileId:file.id, driveParents:file.parents||[], driveCreatedTime: file.createdTime || '' });
       }
       return snapshots;
     }
     async create(snapshot) {
-      const name = `SOTS Flooring Office snapshot ${snapshot.id}.json`;
-      const metadata = { name, mimeType: 'application/json', appProperties: { sotsApp: APP_ID, snapshotId: snapshot.id } };
+      const folders=await this.ensureFolderStructure();const name = `SOTS Flooring Office snapshot ${snapshot.id}.json`;
+      const metadata = { name, mimeType: 'application/json', parents:[folders.snapshots], appProperties: { sotsApp: APP_ID, sotsPurpose:'snapshot', snapshotId: snapshot.id } };
       const start = await this.request('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,appProperties,createdTime', {
         method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/json' }, body: JSON.stringify(metadata)
       });
@@ -116,6 +132,10 @@
       const result = await uploaded.json();
       return { ...snapshot, driveFileId: result.id };
     }
+    async organizeSnapshots(){const folders=await this.ensureFolderStructure(),snapshots=await this.list();for(const snapshot of snapshots){const parents=snapshot.driveParents||[];if(parents.includes(folders.snapshots))continue;const params=new URLSearchParams({addParents:folders.snapshots,fields:'id,parents'});if(parents.length)params.set('removeParents',parents.join(','));await this.request(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(snapshot.driveFileId)}?${params}`,{method:'PATCH'});}return snapshots.length;}
+    async listProjectAttachments(){return this.listFiles(`appProperties has { key='sotsApp' and value='${APP_ID}' } and appProperties has { key='sotsPurpose' and value='project-attachment' } and trashed=false`,'files(id,name,mimeType,parents,appProperties)');}
+    async uploadProjectPhoto(project,stage,photo,parentId){const match=String(photo.dataUrl||'').match(/^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i);if(!match)throw new Error(`Photo ${photo.name||photo.id} has an unsupported data format.`);const binary=atob(match[2]),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);const boundary=`sots_${crypto.randomUUID().replace(/-/g,'')}`,mime=match[1],photoId=String(photo.id||`${photo.addedAt||''}-${photo.name||''}`),fileName=`${String(photo.addedAt||'').slice(0,10)||'undated'} - ${String(photo.name||'project-photo.jpg').replace(/[\/\\]/g,'-').slice(0,100)}`,meta={name:fileName,mimeType:mime,parents:[parentId],appProperties:{sotsApp:APP_ID,sotsPurpose:'project-attachment',projectId:String(project.id),photoId,stage:String(stage)}};const body=new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n`,`--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`,bytes,`\r\n--${boundary}--`],{type:`multipart/related; boundary=${boundary}`});const response=await this.request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,parents,appProperties',{method:'POST',headers:{'Content-Type':`multipart/related; boundary=${boundary}`},body});return response.json();}
+    async syncProjectAttachments(data){const folders=await this.ensureFolderStructure(),existing=await this.listProjectAttachments(),seen=new Set(existing.map(file=>`${file.appProperties?.projectId||''}:${file.appProperties?.photoId||''}`)),stageNames={before:'01 - Before work',measure:'02 - Measuring',subfloor:'03 - Subfloor prep',materials:'04 - Materials',install:'05 - Installation',walkthrough:'06 - Walkthrough',after:'07 - After work'};let uploaded=0,failed=0;for(const project of data.projects||[]){const photos=project.photos&&typeof project.photos==='object'?project.photos:{};for(const [stage,list] of Object.entries(photos)){if(!Array.isArray(list)||!list.length)continue;const projectName=String(project.title||'Untitled project').replace(/[\/\\]/g,'-').slice(0,80),projectFolder=await this.ensureFolder(`${projectName} · ${String(project.id).slice(-8)}`,'project-folder',folders.attachments,{projectId:String(project.id)}),stageFolder=await this.ensureFolder(stageNames[stage]||stage,'stage-folder',projectFolder,{projectId:String(project.id),stage:String(stage)});for(const photo of list){const photoId=String(photo.id||`${photo.addedAt||''}-${photo.name||''}`),key=`${project.id}:${photoId}`;if(seen.has(key))continue;try{await this.uploadProjectPhoto(project,stage,photo,stageFolder);seen.add(key);uploaded++;}catch(error){if(error?.name==='REAUTH_REQUIRED'||error?.status===401)throw error;failed++;}}}}if(failed){const error=new Error(`${failed} photo${failed===1?'':'s'} could not be added to project folders; retry sync.`);error.name='ATTACHMENTS_INCOMPLETE';error.failed=failed;error.uploaded=uploaded;throw error;}return uploaded;}
   }
 
   class SyncEngine {

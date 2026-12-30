@@ -256,3 +256,49 @@ test('the default browser fetch is called with the global receiver', async () =>
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('Drive creates app-only folders and stores each project photo under its job and stage', async () => {
+  const created=[];let uploads=0;
+  const drive=new GoogleDriveApi({token:async()=>'test-token',fetcher:async(url,options={})=>{
+    if(String(url).includes('/upload/drive/v3/files')){uploads++;const body=await options.body.text();assert.match(body,/sotsPurpose.*project-attachment/);assert.match(body,/photo-1/);assert.match(body,/stage.*before/);return {ok:true,json:async()=>({id:`photo-file-${uploads}`})};}
+    if(String(url).includes('/drive/v3/files?')&&options.method==='POST'){const metadata=JSON.parse(options.body);const file={...metadata,id:`folder-${created.length+1}`};created.push(file);return {ok:true,json:async()=>file};}
+    if(String(url).includes('/drive/v3/files?'))return {ok:true,json:async()=>({files:[]})};
+    throw new Error(`Unexpected request ${url}`);
+  }});
+  const photo={id:'photo-1',name:'before.jpg',addedAt:'2026-12-30T12:00:00.000Z',dataUrl:`data:image/jpeg;base64,${Buffer.from('synthetic image').toString('base64')}`};
+  const count=await drive.syncProjectAttachments({projects:[{id:'job-1',title:'Synthetic job',photos:{before:[photo]}}]});
+  assert.equal(count,1);assert.equal(uploads,1);
+  assert.deepEqual(created.map(x=>x.name),['Swords of the Spirit Flooring Office','Workspace Snapshots','Project Attachments','Synthetic job · job-1','01 - Before work']);
+  assert.equal(created[1].parents[0],created[0].id);assert.equal(created[2].parents[0],created[0].id);assert.equal(created[3].parents[0],created[2].id);assert.equal(created[4].parents[0],created[3].id);
+});
+
+test('app-owned folders and image attachments do not enter the snapshot history scan', async () => {
+  const drive=new GoogleDriveApi({token:async()=>'test-token',fetcher:async()=>({ok:true,json:async()=>({files:[{id:'folder',mimeType:'application/vnd.google-apps.folder',appProperties:{sotsApp:APP_ID,sotsPurpose:'root-folder'}},{id:'photo',mimeType:'image/jpeg',appProperties:{sotsApp:APP_ID,sotsPurpose:'project-attachment'}}]})})});
+  assert.deepEqual(await drive.list(),[]);
+});
+
+test('custom Drive file fields include nextPageToken and continue to later pages', async () => {
+  const requests=[];
+  const drive=new GoogleDriveApi({token:async()=>'test-token',fetcher:async url=>{
+    const parsed=new URL(url);requests.push(parsed);
+    if(requests.length===1)return {ok:true,json:async()=>({files:[{id:'first'}],nextPageToken:'page-2'})};
+    return {ok:true,json:async()=>({files:[{id:'second'}]})};
+  }});
+  const files=await drive.listFiles("name contains 'owned'",'files(id,name)');
+  assert.deepEqual(files.map(file=>file.id),['first','second']);
+  assert.match(requests[0].searchParams.get('fields'),/^nextPageToken,files\(id,name\)$/);
+  assert.equal(requests[1].searchParams.get('pageToken'),'page-2');
+});
+
+test('a malformed photo reports incomplete attachments while later valid photos still upload', async () => {
+  let uploaded=0;
+  const drive=new GoogleDriveApi({token:async()=>'test-token',fetcher:async(url,options={})=>{
+    if(String(url).includes('/upload/drive/v3/files')){uploaded++;return {ok:true,json:async()=>({id:'valid-photo'})};}
+    if(options.method==='POST')return {ok:true,json:async()=>({id:`folder-${Math.random()}`})};
+    return {ok:true,json:async()=>({files:[]})};
+  }});
+  const photos=[{id:'bad',name:'bad.jpg',dataUrl:'not-an-image'},{id:'good',name:'good.jpg',dataUrl:`data:image/jpeg;base64,${Buffer.from('synthetic').toString('base64')}`}];
+  await assert.rejects(drive.syncProjectAttachments({projects:[{id:'job-1',title:'Test',photos:{before:photos}}]}),error=>error.name==='ATTACHMENTS_INCOMPLETE'&&error.failed===1&&error.uploaded===1);
+  assert.equal(uploaded,1);
+});

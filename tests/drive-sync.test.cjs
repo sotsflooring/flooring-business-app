@@ -239,3 +239,20 @@ test('app-tagged Drive files with unexpected MIME types stop the scan as an inte
   await assert.rejects(drive.list(), /unexpected type/);
   assert.equal(requests, 1, 'the invalid history file is rejected before any content fetch');
 });
+
+test('the default browser fetch is called with the global receiver', async () => {
+  const originalFetch = globalThis.fetch;
+  let receiver;
+  try {
+    globalThis.fetch = function (_url, options) {
+      receiver = this;
+      assert.equal(options.headers.Authorization, 'Bearer test-token');
+      return Promise.resolve({ ok: true, json: async () => ({ files: [] }) });
+    };
+    const drive = new GoogleDriveApi({ token: async () => 'test-token' });
+    assert.deepEqual(await drive.list(), []);
+    assert.equal(receiver, globalThis, 'native fetch must receive window/globalThis rather than the Drive wrapper instance');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

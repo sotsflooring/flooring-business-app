@@ -61,7 +61,7 @@
     }
     async request(url, options = {}) {
       const token = await this.getToken();
-      const response = await this.fetcher(url, { ...options, headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) } });
+      const response = await this.fetcher.call(globalThis, url, { ...options, headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) } });
       if (!response.ok) {
         let detail = '';
         try { detail = (await response.json()).error?.message || ''; } catch {}

@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=office-surfaces-20261230">
+  <link rel="stylesheet" href="styles.css?v=office-surfaces-20261230-drive-sync">
 </head>
 <body class="pin-locked">
   <section id="pinGate" class="pin-gate" aria-labelledby="pinTitle" aria-describedby="pinHint">
@@ -45,7 +45,11 @@
         <button class="nav-item" data-view="pricing"><span class="nav-ico">▥</span>Pricing & materials</button>
       </nav>
       <div class="sidebar-bottom">
-        <div class="storage-note"><span class="green-dot"></span><span><b>Local workspace</b><small>Saved here · syncs open tabs</small></span></div>
+        <div class="storage-note drive-storage-note"><span class="green-dot" id="driveDot"></span><span><b id="driveStatusTitle">Local workspace</b><small id="driveStatus" role="status" aria-live="polite">Saved in this browser · Google Drive not connected</small></span></div>
+        <button id="driveConnect" class="side-utility drive-connect" type="button">Connect Google Drive</button>
+        <button id="driveSyncNow" class="side-utility" type="button" hidden>Sync now</button>
+        <button id="driveResolve" class="side-utility" type="button" hidden>Resolve sync conflict</button>
+        <button id="driveDisconnect" class="side-utility" type="button" hidden>Disconnect Google Drive</button>
         <button id="exportBtn" class="side-utility">⇩ &nbsp; Backup / export</button>
         <label class="side-utility import-label" for="importFile">⇧ &nbsp; Import backup</label><input id="importFile" type="file" accept="application/json,.json" hidden>
       </div>
@@ -146,8 +150,13 @@
   <div class="toast" id="toast" role="status"></div>
   <dialog id="appDialog" class="app-dialog"><form id="dialogForm" method="dialog"><div class="dialog-head"><div><p class="eyebrow" id="dialogEyebrow">WORKSPACE</p><h2 id="dialogTitle">Add new</h2></div><button type="button" class="close-dialog" id="closeDialog" aria-label="Close">×</button></div><div id="dialogFields" class="dialog-fields"></div><div class="dialog-actions"><button type="button" class="btn btn-outline" id="cancelDialog">Cancel</button><button type="submit" class="btn btn-gold" id="saveDialog">Save</button></div></form></dialog>
   <dialog id="photosDialog" class="photo-dialog" aria-labelledby="photoDialogTitle"><div class="photo-dialog-head"><div><p class="eyebrow">PROJECT PHOTO LOG</p><h2 id="photoDialogTitle">Project photos</h2><p>Keep a visual record of the work from start to finish.</p></div><button type="button" class="close-dialog" id="closePhotosDialog" aria-label="Close project photos">×</button></div><p class="photo-storage-note">Photos are compressed and saved in this browser. Up to four before and four after photos per project.</p><div id="projectPhotoGallery" class="project-photo-gallery"></div><input id="beforePhotoInput" type="file" accept="image/*" multiple hidden><input id="afterPhotoInput" type="file" accept="image/*" multiple hidden><div class="photo-dialog-foot"><span>Changes sync to other open tabs on this device.</span><button type="button" class="btn btn-gold btn-small" id="closePhotosDone">Done</button></div></dialog>
+  <dialog id="driveChoiceDialog" class="app-dialog" aria-labelledby="driveChoiceTitle"><form method="dialog"><div class="dialog-head"><div><p class="eyebrow">GOOGLE DRIVE SYNC</p><h2 id="driveChoiceTitle">Choose a workspace</h2></div><button type="button" class="close-dialog" data-close-drive-dialog aria-label="Close">×</button></div><div class="dialog-fields"><p>This browser and Google Drive contain different workspace data, such as records, pricing, or settings. Neither copy has been changed. Choose which data should become active; the other copy will remain in Drive history.</p><div class="drive-choice-buttons"><button class="btn btn-outline" type="button" data-drive-choice="local">Keep this device’s workspace</button><button class="btn btn-gold" type="button" data-drive-choice="remote">Use the Drive workspace</button></div><p class="fine-print">The selected copy becomes active only after both versions are safely represented by immutable Drive snapshots.</p></div></form></dialog>
+  <dialog id="driveConflictDialog" class="app-dialog" aria-labelledby="driveConflictTitle"><form method="dialog"><div class="dialog-head"><div><p class="eyebrow">CONFLICT · NO SNAPSHOTS DELETED</p><h2 id="driveConflictTitle">Resolve sync branches</h2></div><button type="button" class="close-dialog" data-close-drive-dialog aria-label="Close">×</button></div><div class="dialog-fields"><p>Multiple versions were saved from different devices. The app cannot safely merge records automatically. Choose which workspace to use going forward. Every previous snapshot remains in Drive history.</p><div class="drive-choice-buttons"><button class="btn btn-outline" type="button" data-drive-choice="local">Use this device’s workspace</button><button class="btn btn-gold" type="button" data-drive-choice="remote">Use newest Drive workspace</button></div><p class="fine-print">The unselected version is preserved in Drive as a backup. You can also export a JSON backup before deciding.</p></div></form></dialog>
   <script src="access-gate.js"></script>
   <script src="pricing-data.js"></script>
-  <script src="app.js?v=office-surfaces-20261230"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer data-google-identity></script>
+  <script src="drive-config.js"></script>
+  <script src="drive-sync.js"></script>
+  <script src="app.js?v=office-surfaces-20261230-drive-sync"></script>
 </body>
 </html>

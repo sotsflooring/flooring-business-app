@@ -1,0 +1,217 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { APP_ID, GoogleDriveApi, SyncEngine, graphHeads, validSnapshot } = require('../drive-sync.js');
+
+let nextId = 1;
+const makeEngine = (drive, options = {}) => new SyncEngine({
+  drive,
+  makeId: () => `snapshot-${nextId++}`,
+  ...options
+});
+const workspace = (name, id) => ({
+  demo: false,
+  projects: [{ id, title: name, clientId: '', clientName: name, rooms: [], estimates: [] }],
+  contacts: [{ id: `contact-${id}`, role: 'Client', name, email: `${id}@example.test` }],
+  events: [], mailLog: [], materials: [{ id: `material-${id}`, product: 'Test material', price: 2.64 }], labor: { install: {}, removal: {} }, inventory: [], settings: {}
+});
+
+class MockDrive {
+  constructor() { this.snapshots = new Map(); this.onCreate = null; this.onList = null; }
+  async list() {
+    if (this.onList) { const hook = this.onList; this.onList = null; await hook(); }
+    return [...this.snapshots.values()].map(item => structuredClone(item));
+  }
+  async create(snapshot) {
+    if (this.snapshots.has(snapshot.id)) throw new Error('duplicate snapshot id');
+    this.snapshots.set(snapshot.id, structuredClone(snapshot));
+    if (this.onCreate) { const hook = this.onCreate; this.onCreate = null; await hook(snapshot, this); }
+    return snapshot;
+  }
+}
+
+test('a matching Drive workspace connects without creating another snapshot', async () => {
+  const drive = new MockDrive();
+  const owner = workspace('Owner record', 'owner-project');
+  const first = makeEngine(drive);
+  assert.equal((await first.sync(owner)).kind, 'uploaded');
+  let restored;
+  const second = makeEngine(drive, { applyRemote: async data => { restored = data; return true; } });
+  const result = await second.sync(structuredClone(owner));
+  assert.equal(result.kind, 'same');
+  assert.equal(restored, undefined);
+  assert.equal(graphHeads(await drive.list()).length, 1);
+  assert.equal(drive.snapshots.size, 1);
+});
+
+test('different pricing-only workspaces require a choice before first sync', async () => {
+  const drive = new MockDrive();
+  const remote = { demo: true, projects: [], contacts: [], events: [], mailLog: [], materials: [{ id: 'lvp', product: 'LVP', price: 2.64 }], labor: { install: { stairs: { name: 'Stairs', low: 12, high: 20 } }, removal: {} }, inventory: [], settings: { tax: 6 } };
+  const local = structuredClone(remote);
+  local.materials[0].price = 3.91;
+  local.labor.install.stairs.low = 15;
+  local.settings.tax = 7;
+  await makeEngine(drive).sync(remote);
+  const engine = makeEngine(drive);
+  const result = await engine.sync(local);
+  assert.equal(result.kind, 'choice');
+  assert.equal(drive.snapshots.size, 1, 'no remote or local workspace is silently replaced');
+});
+
+test('different local and Drive workspaces require an explicit choice and retain both', async () => {
+  const drive = new MockDrive();
+  const remote = workspace('Drive record', 'drive-project');
+  const remoteEngine = makeEngine(drive);
+  await remoteEngine.sync(remote);
+  const local = workspace('Local record', 'local-project');
+  const engine = makeEngine(drive);
+  const result = await engine.sync(local);
+  assert.equal(result.kind, 'choice');
+  assert.equal(drive.snapshots.size, 1, 'no local snapshot is created before the user chooses');
+  let applied;
+  engine.applyRemote = async data => { applied = data; return true; };
+  const resolved = await engine.resolve(local, 'remote');
+  assert.equal(resolved.kind, 'resolved');
+  assert.equal(applied.projects[0].id, 'drive-project');
+  const all = await drive.list();
+  assert.equal(all.length, 3, 'remote, local preservation branch, and resolution checkpoint remain');
+  assert.ok(all.some(item => item.data.projects[0].id === 'local-project'));
+  assert.equal(graphHeads(all).length, 1);
+  const finalHead = graphHeads(all)[0];
+  assert.equal(finalHead.parents.length, 2, 'resolution checkpoint joins the preserved remote and local versions');
+  assert.ok(finalHead.parents.includes(all.find(item => item.data.projects[0].id === 'local-project').id));
+  assert.ok(finalHead.parents.includes(all.find(item => item.data.projects[0].id === 'drive-project').id));
+});
+
+test('offline edits meeting a newer Drive descendant create two immutable branches and pause', async () => {
+  const drive = new MockDrive();
+  const baseData = workspace('Base record', 'base-project');
+  const deviceA = makeEngine(drive);
+  const root = (await deviceA.sync(baseData)).head;
+  const stateAtBase = { baseId: root.id, baseHash: root.dataHash };
+  const newerRemote = workspace('Remote device edit', 'remote-project');
+  const deviceB = makeEngine(drive, { state: stateAtBase });
+  const remoteSave = await deviceB.sync(newerRemote);
+  assert.equal(remoteSave.kind, 'uploaded');
+  const offlineLocal = workspace('Offline local edit', 'offline-project');
+  const offlineDevice = makeEngine(drive, { state: stateAtBase });
+  const conflict = await offlineDevice.sync(offlineLocal);
+  assert.equal(conflict.kind, 'conflict');
+  let snapshots = await drive.list();
+  assert.equal(snapshots.length, 3, 'root plus both device branches are retained');
+  assert.equal(graphHeads(snapshots).length, 2);
+  assert.ok(snapshots.some(item => item.data.projects[0].id === 'offline-project'));
+  let applied;
+  offlineDevice.applyRemote = async data => { applied = data; return true; };
+  const resolved = await offlineDevice.resolve(offlineLocal, 'remote');
+  assert.equal(resolved.kind, 'resolved');
+  assert.equal(applied.projects[0].id, 'remote-project');
+  snapshots = await drive.list();
+  assert.ok(snapshots.some(item => item.data.projects[0].id === 'offline-project'));
+  assert.equal(graphHeads(snapshots).length, 1);
+});
+
+test('a same-parent concurrent write is detected after upload; neither snapshot is overwritten', async () => {
+  const drive = new MockDrive();
+  const rootData = workspace('Root', 'root-project');
+  const first = makeEngine(drive);
+  const root = (await first.sync(rootData)).head;
+  const competing = makeEngine(drive, { state: { baseId: root.id, baseHash: root.dataHash } });
+  const local = workspace('Local sibling', 'local-sibling');
+  drive.onCreate = async (_snapshot, mock) => {
+    const peer = makeEngine(mock);
+    const peerSnapshot = await peer.snapshot(workspace('Peer sibling', 'peer-sibling'), [root.id]);
+    mock.snapshots.set(peerSnapshot.id, peerSnapshot);
+  };
+  const result = await competing.sync(local);
+  assert.equal(result.kind, 'conflict');
+  const all = await drive.list();
+  assert.equal(all.length, 3);
+  assert.equal(graphHeads(all).length, 2);
+  assert.ok(all.some(item => item.data.projects[0].id === 'local-sibling'));
+  assert.ok(all.some(item => item.data.projects[0].id === 'peer-sibling'));
+});
+
+test('workspace data is frozen before asynchronous scan and snapshot hashing', async () => {
+  const drive = new MockDrive();
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  drive.onList = async () => gate;
+  const local = workspace('Saved at click time', 'stable-project');
+  const engine = makeEngine(drive);
+  const pending = engine.sync(local);
+  local.projects[0].title = 'Edited while network request was pending';
+  release();
+  const result = await pending;
+  assert.equal(result.kind, 'uploaded');
+  const snapshot = (await drive.list())[0];
+  assert.equal(snapshot.data.projects[0].title, 'Saved at click time');
+  assert.equal(snapshot.dataHash, await require('../drive-sync.js').digest(snapshot.data));
+});
+
+test('a remote restore waits if the local workspace changes during the network scan', async () => {
+  const drive = new MockDrive();
+  const base = workspace('Base', 'base-safe');
+  const root = (await makeEngine(drive).sync(base)).head;
+  const remote = workspace('Remote update', 'remote-safe');
+  await makeEngine(drive, { state: { baseId: root.id, baseHash: root.dataHash } }).sync(remote);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  drive.onList = async () => gate;
+  let current = structuredClone(base), applied = false;
+  const engine = makeEngine(drive, {
+    state: { baseId: root.id, baseHash: root.dataHash },
+    canApplyRemote: expected => JSON.stringify(current) === JSON.stringify(expected),
+    applyRemote: async () => { applied = true; return true; }
+  });
+  const pending = engine.sync(current);
+  current.projects[0].title = 'New local edit';
+  release();
+  const result = await pending;
+  assert.equal(result.kind, 'waiting');
+  assert.equal(applied, false);
+});
+
+test('a deleted Drive history is reported as conflict and is not silently recreated', async () => {
+  const drive = new MockDrive();
+  const local = workspace('Local still safe', 'local-safe');
+  const engine = makeEngine(drive, { state: { baseId: 'deleted-snapshot', baseHash: 'previous-hash' } });
+  const result = await engine.sync(local);
+  assert.equal(result.kind, 'conflict');
+  assert.equal(drive.snapshots.size, 0);
+});
+
+test('a snapshot with an incomplete app workspace is rejected even with a plausible hash field', () => {
+  const snapshot = {
+    format: 1, appId: APP_ID, id: 'malformed', parents: [], createdAt: new Date().toISOString(), dataHash: 'a'.repeat(64),
+    data: { projects: [], contacts: [], events: [], mailLog: [], materials: [], labor: { install: {} } }
+  };
+  assert.equal(validSnapshot(snapshot), false);
+});
+
+test('snapshots cannot omit legacy inventory or include malformed project or inventory records', () => {
+  const data = workspace('Valid record', 'valid-project');
+  const snapshot = { format: 1, appId: APP_ID, id: 'valid', parents: [], createdAt: new Date().toISOString(), dataHash: 'a'.repeat(64), data };
+  assert.equal(validSnapshot(snapshot), true);
+  const missingInventory = structuredClone(snapshot);
+  delete missingInventory.data.inventory;
+  assert.equal(validSnapshot(missingInventory), false);
+  const malformedProject = structuredClone(snapshot);
+  malformedProject.data.projects = [{}];
+  assert.equal(validSnapshot(malformedProject), false);
+  const malformedInventory = structuredClone(snapshot);
+  malformedInventory.data.inventory = [{}];
+  assert.equal(validSnapshot(malformedInventory), false);
+});
+
+test('app-tagged Drive files with unexpected MIME types stop the scan as an integrity error', async () => {
+  let requests = 0;
+  const drive = new GoogleDriveApi({
+    token: async () => 'test-token',
+    fetcher: async () => {
+      requests++;
+      return { ok: true, json: async () => ({ files: [{ id: 'unexpected-type', mimeType: 'text/plain', appProperties: { sotsApp: APP_ID, snapshotId: 'unexpected' } }] }) };
+    }
+  });
+  await assert.rejects(drive.list(), /unexpected type/);
+  assert.equal(requests, 1, 'the invalid history file is rejected before any content fetch');
+});

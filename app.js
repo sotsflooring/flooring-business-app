@@ -57,6 +57,7 @@
   }
   let lastEstimate = null;
   let savedEstimateSnapshot = null;
+  let estimateFormDraft = false;
   let projectCrewSnapshot = 'null';
   let currentDialog = null;
   let activePhotoProjectId = '';
@@ -694,7 +695,8 @@
   $('#estProject').addEventListener('change',()=>{if(!confirmDiscardEstimate()){$('#estProject').value=lastEstimate?.projectId||'';return;}clearEstimateResult();const p=project($('#estProject').value);renderEstimateLayoutRooms('');if(p){$('#estArea').value=p.area||500;$('#estPayer').value=p.materialPayer||'Client';$('#estRoom').value=p.rooms?.[0]?.name||'Main room';const type=categoryIdFromName(p.floorType);if(type)$('#estType').value=type;if(p.rooms?.length){const key=layoutRoomKey(p.rooms[0],0);$('#estLayoutRoom').value=key;applyEstimateLayoutRoom(key);}else{updateEstimateSurfaceFields();renderMaterialOptions();}}});
   $('#estLayoutRoom').addEventListener('change',()=>{const key=$('#estLayoutRoom').value;if(key)applyEstimateLayoutRoom(key);});
   $('#estSurface').addEventListener('change',()=>{const surface=$('#estSurface').value;$('#estLayoutRoom').value='';updateEstimateSurfaceFields();if(surface==='subfloor-repair')$('#estUnitPrice').value='0.00';else renderMaterialOptions();if($('#estLabel').value==='Flooring estimate')$('#estLabel').value=`${surfaceLabel(surface)} estimate`;});
-  $('#runEstimate').addEventListener('click',buildEstimate);
+  $('.estimate-form').addEventListener('input',()=>{estimateFormDraft=true;});$('.estimate-form').addEventListener('change',()=>{estimateFormDraft=true;});
+  $('#runEstimate').addEventListener('click',()=>{const prior=lastEstimate;buildEstimate();if(lastEstimate&&lastEstimate!==prior)estimateFormDraft=false;});
   $('#estimateResult').addEventListener('input',e=>{if(e.target.id==='homeDepotSelectionText'&&lastEstimate)homeDepotDraft={estimateId:lastEstimate.id,text:e.target.value};});
   $('#estimateResult').addEventListener('change',e=>{if(e.target.matches('.line-edit'))updateEstimateLine(e.target);if(e.target.matches('.crew-edit'))updateCrewItem(e.target);});
   $('#layoutProject').addEventListener('change',()=>{selectedLayoutProject=$('#layoutProject').value;renderLayouts();});
@@ -709,14 +711,90 @@
   $('#materialTable').addEventListener('change',e=>{if(e.target.matches('.price-edit')){const m=material(e.target.dataset.priceId);if(m){m.price=Math.max(0,Number(e.target.value)||0);if(!save())return;renderMaterialOptions();toast('Material benchmark updated.');}}});
   $('#clearDemo').addEventListener('click',()=>{if(!db.demo)return;if(!confirm('Clear the sample records and start with a blank workspace?'))return;db={...initialData(),demo:false,contacts:[],projects:[],events:[],mailLog:[]};if(!save())return;renderAll();toast('Blank workspace ready.');});
 
+  const DRIVE_STATE_KEY='sots-flooring-drive-sync-v1';
+  let savedDriveState={};try{savedDriveState=JSON.parse(localStorage.getItem(DRIVE_STATE_KEY)||'{}')||{};}catch{}
+  let driveEngine=null,driveToken='',driveTokenExpires=0,driveTokenClient=null,driveTokenPending=null,driveScriptPromise=null,driveObservedSnapshot=localStorage.getItem(STORE_KEY)||'',drivePollTimer=0,driveSyncPromise=null,driveSyncRequested=false,driveExpiryTimer=0;
+  function persistDriveState(){try{localStorage.setItem(DRIVE_STATE_KEY,JSON.stringify(savedDriveState));}catch{}}
+  function paintDriveStatus(kind,message){
+    const box=$('.drive-storage-note');box.dataset.state=kind;$('#driveStatusTitle').textContent=kind==='synced'?'Google Drive connected':kind==='syncing'?'Syncing to Drive…':kind==='offline'?'Offline · local only':kind==='conflict'?'Sync needs your choice':kind==='choice'?'Choose a workspace':kind==='error'?'Drive sync paused':kind==='reauth'?'Reconnect Google Drive':kind==='waiting'?'Drive changes waiting':kind==='disconnected'?'Local workspace':'Workspace status';
+    $('#driveStatus').textContent=message;const connected=!!savedDriveState.accountId;$('#driveConnect').hidden=false;$('#driveConnect').textContent=connected?'Reconnect Google Drive':'Connect Google Drive';$('#driveSyncNow').hidden=!connected;$('#driveDisconnect').hidden=!connected;$('#driveResolve').hidden=!['conflict','choice'].includes(kind);if(kind==='choice'&&!$('#driveChoiceDialog').open)$('#driveChoiceDialog').showModal();
+    savedDriveState.lastStatus={kind,message,at:new Date().toISOString()};persistDriveState();
+  }
+  function dirtyWorkspaceUi(){
+    if($('#appDialog')?.open||$('#photosDialog')?.open||estimateFormDraft)return true;
+    if(lastEstimate){const dirty=savedEstimateSnapshot===null||JSON.stringify(lastEstimate)!==savedEstimateSnapshot||(homeDepotDraft.estimateId===lastEstimate.id&&homeDepotDraft.text.trim());if(dirty)return true;}
+    return false;
+  }
+  function applyDriveWorkspace(incoming,expectedLocal){
+    if(dirtyWorkspaceUi()||(localStorage.getItem(STORE_KEY)||'')!==lastPersistedSnapshot||(expectedLocal&&JSON.stringify(db)!==JSON.stringify(expectedLocal)))return false;
+    if(!SotsDriveSync.validWorkspace(incoming))return false;
+    const raw=JSON.stringify(incoming);try{localStorage.setItem(STORE_KEY,raw);}catch{toast('Drive data could not fit in this browser storage. The Drive copy remains safe; export a backup or free browser storage first.');return false;}
+    db=structuredClone(incoming);if(!Array.isArray(db.inventory))db.inventory=[];lastPersistedSnapshot=raw;driveObservedSnapshot=raw;renderAll();if(lastEstimate)renderEstimateResult();return true;
+  }
+  function ensureGoogleScript(){
+    if(window.google?.accounts?.oauth2)return Promise.resolve();if(driveScriptPromise)return driveScriptPromise;
+    driveScriptPromise=new Promise((resolve,reject)=>{const existing=document.querySelector('script[data-google-identity]');const script=existing||document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;script.defer=true;script.dataset.googleIdentity='1';if(!existing)document.head.appendChild(script);let checks=0;const poll=()=>{if(window.google?.accounts?.oauth2){resolve();return;}if(checks++>80){reject(new Error('Google sign-in did not load. Check your connection or browser content blockers.'));return;}setTimeout(poll,100);};script.addEventListener('error',()=>reject(new Error('Google sign-in could not load.')),{once:true});poll();});return driveScriptPromise;
+  }
+  async function requestGoogleToken(prompt){
+    await ensureGoogleScript();const clientId=window.SOTS_DRIVE_CONFIG?.clientId||'';if(!clientId||clientId.includes('YOUR_GOOGLE_OAUTH'))throw new Error('Google OAuth is not configured yet. Add the public Web client ID in drive-config.js.');
+    return new Promise((resolve,reject)=>{driveTokenPending={resolve,reject};driveTokenClient=window.google.accounts.oauth2.initTokenClient({client_id:clientId,scope:`${SotsDriveSync.DRIVE_SCOPE} openid email`,callback:response=>{const pending=driveTokenPending;driveTokenPending=null;if(!pending)return;if(response.error){pending.reject(new Error(response.error_description||response.error));return;}const granted=String(response.scope||'').split(/\s+/);if(!granted.includes(SotsDriveSync.DRIVE_SCOPE)){pending.reject(new Error('Google did not grant the required drive.file permission.'));return;}driveToken=response.access_token;driveTokenExpires=Date.now()+(Number(response.expires_in)||3600)*1000;clearTimeout(driveExpiryTimer);driveExpiryTimer=setTimeout(()=>{if(Date.now()<driveTokenExpires)return;driveToken='';driveTokenExpires=0;if(savedDriveState.accountId&&!['conflict','choice'].includes(savedDriveState.lastStatus?.kind))paintDriveStatus('reauth',`Reconnect Google Drive to sync ${savedDriveState.email||'your account'}. Local changes remain saved.`);},Math.max(0,driveTokenExpires-Date.now()));pending.resolve(driveToken);},error_callback:error=>{const pending=driveTokenPending;driveTokenPending=null;pending?.reject(new Error(error.message||error.type||'Google sign-in was closed.'));}});driveTokenClient.requestAccessToken({prompt});});
+  }
+  async function identifyGoogleAccount(){
+    const response=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{Authorization:`Bearer ${driveToken}`}});if(!response.ok)throw new Error('Google could not verify the signed-in account.');const identity=await response.json();if(!identity.sub||!identity.email||identity.email_verified!==true)throw new Error('Google did not provide a verified account identity.');return {accountId:identity.sub,email:identity.email};
+  }
+  function createDriveEngine(identity){
+    const state={accountId:identity.accountId,email:identity.email,baseId:savedDriveState.baseId||'',baseHash:savedDriveState.baseHash||''};
+    const drive=new SotsDriveSync.GoogleDriveApi({token:async()=>{if(driveToken&&driveTokenExpires>Date.now()+30000)return driveToken;const error=new Error('OAuth access token expired. Reconnect Google Drive to continue.');error.name='REAUTH_REQUIRED';throw error;}});
+    driveEngine=new SotsDriveSync.SyncEngine({drive,state,canApplyRemote:expectedLocal=>!dirtyWorkspaceUi()&&(localStorage.getItem(STORE_KEY)||'')===lastPersistedSnapshot&&JSON.stringify(db)===JSON.stringify(expectedLocal),applyRemote:applyDriveWorkspace,onStatus:status=>{savedDriveState={...savedDriveState,accountId:state.accountId,email:state.email,baseId:state.baseId,baseHash:state.baseHash};if(status.kind==='synced'&&state.baseId){savedDriveState.baseId=state.baseId;savedDriveState.baseHash=state.baseHash;}paintDriveStatus(status.kind,`${status.message}${savedDriveState.email?` · ${savedDriveState.email}`:''}`);}});
+    return driveEngine;
+  }
+  async function runDriveSyncOnce({interactive=false}={}){
+    if(!navigator.onLine){paintDriveStatus('offline','No internet connection. Your workspace remains saved in this browser.');return;}
+    if(!savedDriveState.accountId){paintDriveStatus('disconnected','Saved in this browser · Google Drive not connected');return;}
+    if(interactive){try{await requestGoogleToken('');}catch(error){paintDriveStatus('reauth',`${error.message} Your local changes remain saved.`);return;}}
+    if(!driveToken||driveTokenExpires<Date.now()+30000){paintDriveStatus('reauth',`Reconnect Google Drive to sync ${savedDriveState.email||'your account'}. Local changes remain saved.`);return;}
+    try{
+      const identity=await identifyGoogleAccount();if(identity.accountId!==savedDriveState.accountId){driveToken='';driveTokenExpires=0;paintDriveStatus('error',`Signed-in Google account does not match the connected account (${savedDriveState.email}). No Drive data was read or changed. Disconnect first to switch accounts.`);return;}
+      const engine=createDriveEngine(identity);paintDriveStatus('syncing',`Checking Drive for ${identity.email}…`);const result=await engine.sync(structuredClone(db));savedDriveState={...savedDriveState,accountId:identity.accountId,email:identity.email,baseId:engine.state.baseId,baseHash:engine.state.baseHash};persistDriveState();if(result.kind==='choice'&&!$('#driveChoiceDialog').open)$('#driveChoiceDialog').showModal();return result;
+    }catch(error){paintDriveStatus('error',`Drive sync did not complete: ${error.message}. Local data remains saved.`);}
+  }
+  async function runDriveSync(options={}){
+    if(driveSyncPromise){driveSyncRequested=true;return driveSyncPromise;}
+    const current=(async()=>{let nextOptions=options,result;do{driveSyncRequested=false;result=await runDriveSyncOnce(nextOptions);nextOptions={};}while(driveSyncRequested&&navigator.onLine&&savedDriveState.accountId&&driveToken&&driveTokenExpires>Date.now()+30000&&!['choice','conflict'].includes(result?.kind));return result;})();
+    driveSyncPromise=current;try{return await current;}finally{if(driveSyncPromise===current)driveSyncPromise=null;}
+  }
+  async function connectGoogleDrive(){
+    if(!navigator.onLine){paintDriveStatus('offline','Connect when online. Your current workspace remains saved in this browser.');return;}
+    $('#driveConnect').disabled=true;
+    try{
+      if(!window.SOTS_DRIVE_CONFIG?.clientId||window.SOTS_DRIVE_CONFIG.clientId.includes('YOUR_GOOGLE_OAUTH')){paintDriveStatus('disconnected','Google OAuth setup is pending. Add the public Web client ID in drive-config.js; local data is unchanged.');return;}
+      await requestGoogleToken(savedDriveState.accountId?'':'select_account');const identity=await identifyGoogleAccount();
+      if(savedDriveState.accountId&&identity.accountId!==savedDriveState.accountId){driveToken='';driveTokenExpires=0;paintDriveStatus('error',`Google account mismatch. This app is bound to ${savedDriveState.email}; no Drive data was accessed. Disconnect first if you intentionally want to switch accounts.`);return;}
+      savedDriveState={...savedDriveState,accountId:identity.accountId,email:identity.email};persistDriveState();createDriveEngine(identity);await runDriveSync();
+    }catch(error){paintDriveStatus('error',`Google Drive connection did not complete: ${error.message}. Your local data remains saved.`);}finally{$('#driveConnect').disabled=false;}
+  }
+  function scheduleDrivePoll(delay=1100){clearTimeout(drivePollTimer);drivePollTimer=setTimeout(()=>{const latest=localStorage.getItem(STORE_KEY)||'';if(latest&&latest!==driveObservedSnapshot){driveObservedSnapshot=latest;if(savedDriveState.accountId)runDriveSync();}},delay);}
+  $('#driveConnect').addEventListener('click',connectGoogleDrive);
+  $('#driveSyncNow').addEventListener('click',()=>{if(driveSyncPromise){toast('Drive is already syncing. Try again when it finishes.');return;}runDriveSync({interactive:true});});
+  $('#driveResolve').addEventListener('click',()=>{if(!driveEngine?.conflict){paintDriveStatus('error','Conflict details are not loaded. Reconnect and check Drive again.');return;}if(driveEngine.conflict.reason==='initial-choice')$('#driveChoiceDialog').showModal();else $('#driveConflictDialog').showModal();});
+  document.querySelectorAll('[data-close-drive-dialog]').forEach(button=>button.addEventListener('click',()=>button.closest('dialog').close()));
+  document.querySelectorAll('[data-drive-choice]').forEach(button=>button.addEventListener('click',async()=>{const choice=button.dataset.driveChoice;$('#driveChoiceDialog').close();$('#driveConflictDialog').close();if(!driveEngine){paintDriveStatus('error','Reconnect Google Drive before resolving. Your local workspace is unchanged.');return;}try{if(!driveToken||driveTokenExpires<Date.now()+30000)await requestGoogleToken('');const identity=await identifyGoogleAccount();if(identity.accountId!==savedDriveState.accountId)throw new Error('Google account mismatch.');paintDriveStatus('syncing','Saving the chosen version as a new Drive snapshot…');const result=await driveEngine.resolve(db,choice);savedDriveState={...savedDriveState,baseId:driveEngine.state.baseId,baseHash:driveEngine.state.baseHash};persistDriveState();if(result.kind==='error')toast(result.error.message);}catch(error){paintDriveStatus('error',`Conflict resolution did not complete: ${error.message}. No Drive snapshots were deleted.`);}}));
+  $('#driveDisconnect').addEventListener('click',()=>{if(driveSyncPromise){toast('Wait for the current Drive sync to finish before disconnecting.');return;}if(!confirm('Disconnect this browser from Google Drive? Local records and existing Drive snapshots will not be deleted.'))return;clearTimeout(driveExpiryTimer);driveToken='';driveTokenExpires=0;driveEngine=null;savedDriveState={lastStatus:{kind:'disconnected',message:'Saved in this browser · Google Drive not connected'}};persistDriveState();paintDriveStatus('disconnected',savedDriveState.lastStatus.message);});
+  window.addEventListener('online',()=>{if(savedDriveState.accountId)runDriveSync();});
+  window.addEventListener('offline',()=>{if(savedDriveState.accountId)paintDriveStatus('offline','Offline. Local changes remain saved and will be checked after reconnecting.');});
+  if(savedDriveState.accountId){const last=savedDriveState.lastStatus;if(last?.kind==='conflict'||last?.kind==='choice')paintDriveStatus(last.kind,last.message||'Resolve the saved sync conflict before continuing.');else paintDriveStatus('reauth',`Connected to ${savedDriveState.email||'Google Drive'} · reconnect to check for newer changes.`);}else paintDriveStatus('disconnected','Saved in this browser · Google Drive not connected');
+  setInterval(scheduleDrivePoll,1200);
+  setInterval(()=>{if(savedDriveState.accountId&&driveToken&&driveTokenExpires>Date.now()+30000&&document.visibilityState==='visible'&&!['choice','conflict'].includes(savedDriveState.lastStatus?.kind))runDriveSync();},60000);
+
   window.addEventListener('storage',event=>{
+    if(event.key===DRIVE_STATE_KEY&&event.newValue){try{const shared=JSON.parse(event.newValue);if(shared?.accountId){savedDriveState={...savedDriveState,...shared};if(driveEngine?.state.accountId===shared.accountId){driveEngine.state.baseId=shared.baseId||'';driveEngine.state.baseHash=shared.baseHash||'';}}}catch{}return;}
     if(event.key!==STORE_KEY||!event.newValue)return;let incoming;
     let latestRaw;try{latestRaw=localStorage.getItem(STORE_KEY)||event.newValue;incoming=JSON.parse(latestRaw);}catch{return;}
     if(!Array.isArray(incoming.projects)||!Array.isArray(incoming.contacts))return;
     const legacyInventory=Array.isArray(db.inventory)?db.inventory:[];db=incoming;if(!Array.isArray(db.inventory))db.inventory=legacyInventory;lastPersistedSnapshot=latestRaw;
     if($('#appDialog').open&&currentDialog?.id){const {kind,id,snapshot,opts}=currentDialog;const record=kind==='project'?project(id):kind==='contact'?contact(id):kind==='event'?db.events.find(e=>e.id===id):kind==='room'?project(opts.projectId)?.rooms?.find(r=>r.id===id):null;if(!record||JSON.stringify(fields[kind].map(f=>record[f.name]??''))!==snapshot)currentDialog.conflict=true;}
     if(lastEstimate?.projectId){const linked=project(lastEstimate.projectId);if(linked)lastEstimate.town=linked.town||lastEstimate.town;else lastEstimate.projectId='';}
-    renderAll();if(lastEstimate)renderEstimateResult();toast(currentDialog?.conflict&&$('#appDialog').open?'This record changed in another tab. Copy your edits, then reopen it.':'Synced changes from another open app tab.');
+    renderAll();if(lastEstimate)renderEstimateResult();toast(currentDialog?.conflict&&$('#appDialog').open?'This record changed in another tab. Copy your edits, then reopen it.':'Synced changes from another open app tab.');scheduleDrivePoll(1500);
   });
 
   renderAll();

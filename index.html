@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1026">
+  <meta name="robots" content="noindex,nofollow">
   <title>Swords of the Spirit Flooring | Office</title>
   <link rel="icon" href="logo.webp" type="image/webp">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,7 +12,20 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="pin-locked">
+  <section id="pinGate" class="pin-gate" aria-labelledby="pinTitle" aria-describedby="pinHint">
+    <form id="pinForm" class="pin-card">
+      <img src="logo.webp" alt="Swords of the Spirit Flooring logo">
+      <p class="eyebrow">SWORDS OF THE SPIRIT FLOORING</p>
+      <h1 id="pinTitle">Welcome to the office</h1>
+      <p id="pinHint">Enter the access PIN to continue.</p>
+      <label class="pin-label" for="accessPin">Access PIN</label>
+      <input id="accessPin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required aria-describedby="pinStatus">
+      <button id="pinSubmit" class="btn btn-gold full-btn" type="submit">Continue</button>
+      <p id="pinStatus" class="pin-status" role="status" aria-live="polite"></p>
+      <p class="pin-footnote">This PIN is a light front-door check; do not use it to protect sensitive information.</p>
+    </form>
+  </section>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#overview" aria-label="Swords of the Spirit Flooring Office">
@@ -124,6 +138,7 @@
   </div>
   <div class="toast" id="toast" role="status"></div>
   <dialog id="appDialog" class="app-dialog"><form id="dialogForm" method="dialog"><div class="dialog-head"><div><p class="eyebrow" id="dialogEyebrow">WORKSPACE</p><h2 id="dialogTitle">Add new</h2></div><button type="button" class="close-dialog" id="closeDialog" aria-label="Close">×</button></div><div id="dialogFields" class="dialog-fields"></div><div class="dialog-actions"><button type="button" class="btn btn-outline" id="cancelDialog">Cancel</button><button type="submit" class="btn btn-gold" id="saveDialog">Save</button></div></form></dialog>
+  <script src="access-gate.js"></script>
   <script src="pricing-data.js"></script>
   <script src="app.js"></script>
 </body>

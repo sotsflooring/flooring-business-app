@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const styles = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 
 test('projects allow an unset client and payer without deriving a client from a partner', () => {
   const saveDialog = app.slice(app.indexOf('function saveDialog'), app.indexOf('function deleteThing'));
@@ -45,7 +46,11 @@ test('linked project context is shown in partners and linked schedule events wit
 
 test('modified app script is cache-busted', () => {
   assert.match(html, /app\.js\?v=office-auto-drive-sync-20261230/);
-  assert.match(html, /styles\.css\?v=office-delete-controls-20261230/);
+  assert.match(html, /styles\.css\?v=office-mobile-vertical-20261230/);
+});
+
+test('mobile project labels shrink within their grid column', () => {
+  assert.match(styles, /\.project-main>span:last-child\{min-width:0;flex:1\}/);
 });
 
 test('delete controls cover every requested record type and preserve cross-page references safely', () => {

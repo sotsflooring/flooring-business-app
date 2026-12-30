@@ -164,3 +164,6 @@ html{scroll-padding-top:72px;-webkit-text-size-adjust:100%}
 @media(max-width:590px){.saved-estimate-row{align-items:flex-start}.saved-estimate-row .mini-btn{min-height:38px;white-space:normal}}
 
 .project-tile .tile-foot,.person-card .person-foot{align-items:flex-start;flex-direction:column;gap:8px}.project-tile .tile-actions,.person-card .tile-actions{width:100%;max-width:100%;flex-wrap:wrap;gap:6px}.project-tile .tile-actions .mini-btn{flex:1 1 88px;min-width:0}
+
+/* Keep long project labels inside their grid track on narrow screens. */
+.project-main>span:last-child{min-width:0;flex:1}

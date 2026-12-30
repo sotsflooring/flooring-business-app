@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=job-supplies-inventory-20261230">
+  <link rel="stylesheet" href="styles.css?v=office-layout-20261230">
 </head>
 <body class="pin-locked">
   <section id="pinGate" class="pin-gate" aria-labelledby="pinTitle" aria-describedby="pinHint">
@@ -40,7 +40,6 @@
         <button class="nav-item" data-view="partners"><span class="nav-ico">◇</span>Partners</button>
         <button class="nav-item" data-view="schedule"><span class="nav-ico">▣</span>Schedule</button>
         <button class="nav-item" data-view="estimates"><span class="nav-ico">$</span>Estimates</button>
-        <button class="nav-item" data-view="inventory"><span class="nav-ico">▥</span>Inventory & crew supplies</button>
         <button class="nav-item" data-view="layouts"><span class="nav-ico">▤</span>Layouts</button>
         <button class="nav-item" data-view="mail"><span class="nav-ico">✉</span>Email desk</button>
         <button class="nav-item" data-view="pricing"><span class="nav-ico">▥</span>Pricing & materials</button>
@@ -51,9 +50,10 @@
         <label class="side-utility import-label" for="importFile">⇧ &nbsp; Import backup</label><input id="importFile" type="file" accept="application/json,.json" hidden>
       </div>
     </aside>
+    <button id="sidebarBackdrop" class="sidebar-backdrop" type="button" aria-label="Close navigation" hidden></button>
     <main class="main-area">
       <header class="topbar">
-        <button class="mobile-menu" id="mobileMenu" aria-label="Toggle navigation">☰</button>
+        <button class="mobile-menu" id="mobileMenu" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false">☰</button>
         <div class="crumb"><span>FLOORING OFFICE</span><b>/</b><strong id="pageCrumb">Overview</strong></div>
         <div class="top-actions"><span class="today-chip" id="todayLabel"></span><button class="btn btn-gold btn-small" data-action="new-project">＋ New project</button></div>
       </header>
@@ -116,14 +116,8 @@
           </div>
         </section>
 
-        <section class="view" id="view-inventory">
-          <div class="page-heading"><div><p class="eyebrow">JOB MATERIALS · OWNER / CREW SUPPLIES</p><h1>Inventory & crew supplies</h1><p class="subhead">Count job materials, tools, PPE and replaceables. Link each job line to a counted item with matching units to check its individual shortfall.</p></div><button class="btn btn-gold" id="addInventoryItem">＋ Add inventory item</button></div>
-          <div class="inventory-note"><span class="note-icon">▥</span><div><b>Counts are stored in this browser</b><p>Enter actual on-hand counts and reorder points. Record use only for consumed items: it reduces both stock and remaining job need. Reusable tools normally stay on hand. Stock is not reserved between jobs.</p></div></div>
-          <div id="inventoryList" class="inventory-grid"></div>
-        </section>
-
         <section class="view" id="view-layouts">
-          <div class="page-heading"><div><p class="eyebrow">MEASUREMENTS THAT FOLLOW THE JOB</p><h1>Layouts</h1><p class="subhead">Create room-by-room measurements, calculate area, and print a clean site-measure sheet.</p></div><button class="btn btn-outline" id="printLayout">⎙ Print layout</button></div>
+          <div class="page-heading"><div><p class="eyebrow">MEASUREMENTS THAT FOLLOW THE JOB</p><h1>Layouts</h1><p class="subhead">Create proportional room plans for rectangles or L-shapes, subtract a measured corner cutout, and print a clean site-measure sheet.</p></div><button class="btn btn-outline" id="printLayout">⎙ Print layout</button></div>
           <div class="layout-toolbar card"><label>Project<select id="layoutProject"></select></label><button class="btn btn-gold" data-action="new-room">＋ Add room</button></div>
           <div class="layout-summary" id="layoutSummary"></div><div id="roomsList" class="rooms-grid"></div>
         </section>
@@ -148,6 +142,6 @@
   <dialog id="photosDialog" class="photo-dialog" aria-labelledby="photoDialogTitle"><div class="photo-dialog-head"><div><p class="eyebrow">PROJECT PHOTO LOG</p><h2 id="photoDialogTitle">Project photos</h2><p>Keep a visual record of the work from start to finish.</p></div><button type="button" class="close-dialog" id="closePhotosDialog" aria-label="Close project photos">×</button></div><p class="photo-storage-note">Photos are compressed and saved in this browser. Up to four before and four after photos per project.</p><div id="projectPhotoGallery" class="project-photo-gallery"></div><input id="beforePhotoInput" type="file" accept="image/*" multiple hidden><input id="afterPhotoInput" type="file" accept="image/*" multiple hidden><div class="photo-dialog-foot"><span>Changes sync to other open tabs on this device.</span><button type="button" class="btn btn-gold btn-small" id="closePhotosDone">Done</button></div></dialog>
   <script src="access-gate.js"></script>
   <script src="pricing-data.js"></script>
-  <script src="app.js?v=job-supplies-inventory-20261230"></script>
+  <script src="app.js?v=office-layout-20261230"></script>
 </body>
 </html>

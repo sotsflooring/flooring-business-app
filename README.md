@@ -7,7 +7,7 @@ A branded, standalone flooring-business website for projects, clients, partners,
 - Track projects, clients, leads, partner contacts, calendar events, room measurements, and saved estimates.
 - Calculate room area from length × width and print a site-measure layout.
 - Build a flooring-specific estimate with editable material, labor, removal, trim, payer, and installation-supply lines.
-- Prepare a **Home Depot-only shopping list** for every estimate line, with search links, quantities, a copy-list button, and a shortcut to the Home Depot cart. Add items on Home Depot’s site yourself; the app does not prefill a merchant cart, check inventory, or purchase materials.
+- Prepare a **Home Depot-only shopping list** for each estimate, with per-item search links and a copy-ready handoff to Home Depot’s Material List Builder. The text includes project context, material descriptions, quantities, and any install notes; open the Builder and paste it there for Home Depot’s draft product recommendations. The app does not connect to a Home Depot account, sync a cart, check inventory, or purchase materials. Material List Builder is available at no cost to U.S. Pro Xtra members.
 - Add up to four before and four after photos to each project. Images are resized and compressed in the browser before being saved.
 - Draft an email in the device’s email app and keep manual communication notes in the website.
 

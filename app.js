@@ -19,19 +19,6 @@
     },
     removal:{carpet:{name:'Carpet & pad',low:0.60,high:0.98},resilient:{name:'LVP / laminate / glue-down / hardwood',low:0.92,high:1.59},tile:{name:'Tile & mortar',low:1.11,high:1.95}}
   };
-  const shopSources = {
-    lvp:[['Home Depot','https://www.homedepot.com/b/Flooring-Vinyl-Flooring/N-5yc1vZaq7r'],['Lowe’s','https://www.lowes.com/pl/vinyl-flooring/vinyl-plank/4294608591'],['Menards','https://www.menards.com/main/flooring-rugs/vinyl-flooring/c-6617.htm']],
-    laminate:[['Home Depot','https://www.homedepot.com/b/Flooring-Laminate-Flooring/N-5yc1vZbejm'],['Lowe’s','https://www.lowes.com/pl/laminate-flooring/4294856495'],['Menards','https://www.menards.com/main/flooring-rugs/laminate-flooring/c-6615.htm']],
-    engineered:[['Home Depot','https://www.homedepot.com/b/Flooring-Hardwood-Flooring-Engineered-Hardwood/N-5yc1vZaq8x'],['Lowe’s','https://www.lowes.com/pl/engineered-hardwood/4294856497'],['Menards','https://www.menards.com/main/flooring-rugs/hardwood-flooring/c-6614.htm']],
-    solid:[['Home Depot','https://www.homedepot.com/b/Flooring-Hardwood-Flooring-Solid-Hardwood/N-5yc1vZaq8y'],['Lowe’s','https://www.lowes.com/pl/solid-hardwood/4294856496'],['Menards','https://www.menards.com/main/flooring-rugs/hardwood-flooring/c-6614.htm']],
-    carpet:[['Home Depot','https://www.homedepot.com/b/Flooring-Carpet/N-5yc1vZaq7rZbo8'],['Lowe’s','https://www.lowes.com/pl/carpet/4294856500'],['Menards','https://www.menards.com/main/flooring-rugs/carpet/c-6613.htm']],
-    'sheet-vinyl':[['Home Depot','https://www.homedepot.com/b/Flooring-Vinyl-Flooring-Sheet-Vinyl/N-5yc1vZaq7rZ1z1'],['Lowe’s','https://www.lowes.com/pl/sheet-vinyl-flooring/4294856511'],['Menards','https://www.menards.com/main/flooring-rugs/vinyl-flooring/c-6617.htm']],
-    ceramic:[['Home Depot','https://www.homedepot.com/b/Flooring-Tile-Ceramic-Tile/N-5yc1vZar0y'],['Lowe’s','https://www.lowes.com/pl/ceramic-tile/4294856537'],['Menards','https://www.menards.com/main/flooring-rugs/tile-stone/ceramic-tile/c-6618.htm']],
-    porcelain:[['Home Depot','https://www.homedepot.com/b/Flooring-Tile-Porcelain-Tile/N-5yc1vZar0z'],['Lowe’s','https://www.lowes.com/pl/porcelain-tile/4294856538'],['Menards','https://www.menards.com/main/flooring-rugs/tile-stone/porcelain-tile/c-6619.htm']],
-    pad:[['Home Depot','https://www.homedepot.com/b/Flooring-Carpet-Carpet-Padding/N-5yc1vZbo1d'],['Lowe’s','https://www.lowes.com/pl/carpet-padding/4294856501'],['Menards','https://www.menards.com/main/flooring-rugs/carpet/carpet-padding/c-6613.htm']],
-    underlay:[['Home Depot','https://www.homedepot.com/b/Flooring-Laminate-Flooring-Laminate-Underlayment/N-5yc1vZbeju'],['Lowe’s','https://www.lowes.com/pl/underlayment/4294856512'],['Menards','https://www.menards.com/main/flooring-rugs/underlayment/c-6582.htm']],
-    trim:[['Home Depot','https://www.homedepot.com/b/Flooring-Flooring-Supplies-Transition-Strips/N-5yc1vZcdu2'],['Lowe’s','https://www.lowes.com/pl/flooring-transition-strips/4294856523'],['Menards','https://www.menards.com/main/flooring-rugs/flooring-trims/c-6587.htm']]
-  };
   const materialSeed = window.SOTS_PRICE_DATA;
   const pricingVersion = window.SOTS_PRICE_DATA_META.checkedOn;
   const initialData = () => {
@@ -46,7 +33,8 @@
     return {demo:true,contacts:[c1,c2,c3],projects:[p1,p2],events:[t(day,'10:00','Free measure · Fenton living room','measure',p1.id,'Fenton'),t(offsetDate(1),'09:30','Review sample turnover scope','follow',p2.id,'Grand Blanc'),t(offsetDate(3),'08:30','Install · Grand Blanc turnover','install',p2.id,'Grand Blanc')],mailLog:[{id:uid(),date:day,contact:'Sample · Taylor Brooks',subject:'Free measure options',body:'Sample note only — use Compose to draft a message.'}],materials:structuredClone(materialSeed),pricingVersion,labor:structuredClone(laborSeed),settings:{}};
   };
   let db;
-  try { db=JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch { db=null; }
+  let lastPersistedSnapshot='';
+  try { lastPersistedSnapshot=localStorage.getItem(STORE_KEY)||'';db=JSON.parse(lastPersistedSnapshot || 'null'); } catch { db=null; }
   if (!db || !Array.isArray(db.projects) || !Array.isArray(db.contacts)) db=initialData();
   if(db.pricingVersion!==pricingVersion){
     const previousDefaults={lvp:2.35,laminate:2.20,engineered:5.49,solid:5.99,carpet:2.49,'sheet-vinyl':1.79,ceramic:1.79,porcelain:2.79,pad:0.79,underlay:0.49,trim:3.50};
@@ -56,13 +44,15 @@
       const customized=previousDefaults[seed.id]!=null&&Number(old.price)!==previousDefaults[seed.id];
       return customized?{...seed,price:Number(old.price)}:seed;
     });
-    db.pricingVersion=pricingVersion;localStorage.setItem(STORE_KEY,JSON.stringify(db));
+    db.pricingVersion=pricingVersion;try{const snapshot=JSON.stringify(db);localStorage.setItem(STORE_KEY,snapshot);lastPersistedSnapshot=snapshot;}catch{}
   }
   let lastEstimate = null;
+  let savedEstimateSnapshot = null;
   let currentDialog = null;
+  let activePhotoProjectId = '';
   let selectedLayoutProject = '';
   let toastTimer;
-  const save = () => localStorage.setItem(STORE_KEY,JSON.stringify(db));
+  const save = () => {try{const snapshot=JSON.stringify(db);localStorage.setItem(STORE_KEY,snapshot);lastPersistedSnapshot=snapshot;return true;}catch{try{db=lastPersistedSnapshot?JSON.parse(lastPersistedSnapshot):initialData();}catch{db=initialData();}toast('Browser storage is full. The change was not saved. Remove photos or export a backup before adding more.');renderAll();if(lastEstimate)renderEstimateResult();return false;}};
   const toast = msg => { const el=$('#toast'); el.textContent=msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),2600); };
   const material = id => db.materials.find(x=>x.id===id) || db.materials[0];
   const project = id => db.projects.find(x=>x.id===id);
@@ -77,10 +67,7 @@
   const laborInstallFor = id => id==='sheet-vinyl' ? db.labor.install.sheetVinyl : db.labor.install[id];
   const linkForMap = (q, town='Linden, MI') => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${q} near ${town}`)}`;
   const storeLinks = (query,town='Linden, MI') => [
-    {label:'Home Depot online',url:`https://www.homedepot.com/s/${encodeURIComponent(query)}`},
-    {label:'Lowe’s online',url:`https://www.lowes.com/search?searchTerm=${encodeURIComponent(query)}`},
-    {label:'Menards online',url:`https://www.menards.com/main/search.html?search=${encodeURIComponent(query)}`},
-    {label:'Nearby stores / map',url:linkForMap(query,town)}
+    {label:'Home Depot online',url:`https://www.homedepot.com/s/${encodeURIComponent(query)}`}
   ];
   const getContactProject = c => db.projects.filter(p=>p.clientId===c.id||p.partnerId===c.id).length;
 
@@ -89,6 +76,7 @@
     $('#todayLabel').textContent=new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
     $('#demoBanner').style.display=db.demo?'flex':'none';
     renderOverview(); renderProjects(); renderContacts(); renderPartners(); renderSchedule(); renderEstimateSelects(); renderLayouts(); renderMail(); renderPricing();
+    if(activePhotoProjectId)renderPhotoDialog();
   }
   function renderOverview(){
     const active=db.projects.filter(p=>!['Complete'].includes(p.status)).length;
@@ -108,6 +96,45 @@
     const query=($('#projectSearch')?.value||'').trim().toLowerCase(); const filter=$('#projectFilter')?.value||'all';
     const arr=db.projects.filter(p=>(filter==='all'||p.status===filter)&&`${p.title} ${p.clientName} ${p.town} ${p.floorType}`.toLowerCase().includes(query));
     $('#projectsList').innerHTML=arr.length?arr.map(p=>`<article class="project-tile"><div class="project-tile-top"><span class="tag tag-blue"><i class="status-dot"></i>${esc(p.status)}</span><button class="row-open" data-edit-project="${p.id}" aria-label="Edit ${esc(p.title)}">•••</button></div><h3>${esc(p.title)}</h3><div class="client-line">${esc(p.clientName||'Client not linked')} · ${esc(p.town||'Town TBD')}</div><div class="project-stats"><span>Floor<b>${esc(p.floorType||'TBD')}</b></span><span>Area<b>${p.area?`${Number(p.area).toLocaleString()} sq ft`:'TBD'}</b></span><span>Next date<b>${dateText(p.plannedDate)}</b></span></div><div class="tile-foot"><span class="client-line">Materials: ${esc(p.materialPayer||'Client')}</span><span class="tile-actions"><button class="mini-btn" data-est-project="${p.id}">Estimate</button><button class="mini-btn" data-layout-project="${p.id}">Layout</button><button class="mini-btn" data-edit-project="${p.id}">Edit</button></span></div></article>`).join(''):`<div class="empty-state"><b>No projects match</b>Try another search, or start a new project.</div>`;
+    $$('.project-tile', $('#projectsList')).forEach((card,index)=>{const p=arr[index];const actions=$('.tile-actions',card);if(!p||!actions)return;const count=(p.photos?.before?.length||0)+(p.photos?.after?.length||0);actions.insertAdjacentHTML('beforeend',`<button class="mini-btn" data-project-photos="${p.id}">Photos (${count})</button><button class="mini-btn" data-project-schedule="${p.id}">Schedule</button>${p.estimates?.length?`<button class="mini-btn" data-saved-estimate="${p.id}">Latest estimate</button>`:''}`);});
+  }
+  function renderPhotoDialog(){
+    const p=project(activePhotoProjectId);if(!p){if($('#photosDialog').open)$('#photosDialog').close();activePhotoProjectId='';return;}
+    p.photos=p.photos||{before:[],after:[]};p.photos.before=p.photos.before||[];p.photos.after=p.photos.after||[];
+    $('#photoDialogTitle').textContent=p.title;
+    const stageHTML=(stage,label)=>{const photos=p.photos[stage];return `<section class="photo-stage"><div class="photo-stage-head"><div><p class="eyebrow">${label.toUpperCase()}</p><b>${label} photos</b></div><button class="mini-btn" type="button" data-add-photo-stage="${stage}">＋ Add ${label.toLowerCase()} photo</button></div>${photos.length?`<div class="photo-grid">${photos.map(photo=>`<figure class="photo-card"><img src="${esc(photo.dataUrl)}" alt="${esc(label)} photo for ${esc(p.title)}"><figcaption><span>${esc(photo.name||'Project photo')}</span><button class="remove-line" type="button" data-remove-photo="${esc(photo.id)}" data-photo-stage="${stage}" aria-label="Remove ${esc(label.toLowerCase())} photo">×</button></figcaption></figure>`).join('')}</div>`:`<p class="photo-empty">No ${label.toLowerCase()} photos yet.</p>`}</section>`;};
+    $('#projectPhotoGallery').innerHTML=`${stageHTML('before','Before')}${stageHTML('after','After')}`;
+  }
+  function openProjectPhotos(projectId){
+    const p=project(projectId);if(!p)return;activePhotoProjectId=projectId;p.photos=p.photos||{before:[],after:[]};p.photos.before=p.photos.before||[];p.photos.after=p.photos.after||[];renderPhotoDialog();$('#photosDialog').showModal();
+  }
+  function blobToDataUrl(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('Could not read the compressed image.'));reader.readAsDataURL(blob);});}
+  async function compressProjectPhoto(file){
+    if(!file.type.startsWith('image/'))throw new Error('Choose an image file.');
+    const bitmap=await createImageBitmap(file);let longest=1200,quality=.76,blob;
+    for(let attempt=0;attempt<4;attempt++){
+      const scale=Math.min(1,longest/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+      const ctx=canvas.getContext('2d');ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+      if(blob&&blob.size<=400*1024)break;longest=Math.round(longest*.82);quality=Math.max(.5,quality-.08);
+    }
+    bitmap.close?.();if(!blob||blob.size>400*1024)throw new Error('That image is still too large after compression. Try a smaller photo.');
+    return {id:uid(),name:String(file.name||'Project photo').slice(0,100),type:'image/jpeg',dataUrl:await blobToDataUrl(blob),addedAt:new Date().toISOString()};
+  }
+  async function addProjectPhotos(stage,files){
+    const projectId=activePhotoProjectId;const p=project(projectId);if(!p)return;p.photos=p.photos||{before:[],after:[]};p.photos[stage]=p.photos[stage]||[];const list=[...files];const room=Math.max(0,4-p.photos[stage].length);
+    if(!room){toast(`Keep up to four ${stage} photos per project.`);return;}
+    for(const file of list.slice(0,room)){
+      try{const photo=await compressProjectPhoto(file);const latest=project(projectId);if(!latest){toast('This project was removed in another tab.');return;}latest.photos=latest.photos||{before:[],after:[]};latest.photos[stage]=latest.photos[stage]||[];if(latest.photos[stage].length>=4){toast(`Keep up to four ${stage} photos per project.`);return;}latest.photos[stage].push(photo);if(!save())return;}
+      catch(err){toast(err.message||'Could not add that photo.');}
+    }
+    if(list.length>room)toast(`Added up to four ${stage} photos; remove one to add another.`);renderAll();
+  }
+  function removeProjectPhoto(stage,id){
+    const p=project(activePhotoProjectId);const photos=p?.photos?.[stage];if(!photos)return;const index=photos.findIndex(photo=>photo.id===id);if(index<0)return;const [removed]=photos.splice(index,1);if(!save()){photos.splice(index,0,removed);return;}renderAll();toast('Photo removed.');
+  }
+  async function copyShoppingList(){
+    if(!lastEstimate)return;const lines=[`${lastEstimate.label} · ${lastEstimate.room}`,`Project: ${projectName(lastEstimate.projectId)}`,`Store: Home Depot`,...lastEstimate.items.map(it=>`- ${it.name}: ${Number(it.qty)||0} ${it.unit} · ${Number(it.price)>0?money(Number(it.qty)*Number(it.price)):'price TBD'}`)];
+    try{await navigator.clipboard.writeText(lines.join('\n'));toast('Home Depot list copied.');}catch{const field=document.createElement('textarea');field.value=lines.join('\n');document.body.appendChild(field);field.select();const ok=document.execCommand('copy');field.remove();toast(ok?'Home Depot list copied.':'Copy is unavailable in this browser.');}
   }
   function personCard(c, partner=false){
     const count=getContactProject(c); const bits=[];
@@ -134,7 +161,7 @@
     projectSel.innerHTML=optionsHTML([{value:'',label:'No linked project'},...db.projects.map(p=>({value:p.id,label:`${p.title} · ${p.clientName||p.town||'Project'}`}))],prior||'');
     const typeSel=$('#estType');const typePrior=typeSel.value||'auto';
     typeSel.innerHTML=optionsHTML([{value:'auto',label:'Auto-select from room conditions'},...floorTypeOptions()],typePrior);
-    renderMaterialOptions();
+    const previousMaterial=$('#estMaterial').value, previousPrice=$('#estUnitPrice').value;renderMaterialOptions();if(previousMaterial&&previousMaterial===$('#estMaterial').value)$('#estUnitPrice').value=previousPrice;
   }
   function chooseType(){
     const asked=$('#estType').value; const condition=$('#estCondition').value;
@@ -252,28 +279,29 @@
     if(kind==='project'&&!id){record={status:'Measure scheduled',materialPayer:'Client',plannedDate:'',floorType:''};}
     if(kind==='contact'&&!id)record={role:opts.role||'Lead',followup:''};
     if(kind==='event'&&!id)record={kind:'measure',date:todayISO(),time:'10:00',projectId:opts.projectId||'',location:'Linden'};
+    currentDialog.snapshot=id?JSON.stringify(fields[kind].map(f=>record[f.name]??'')):'';
     $('#dialogFields').innerHTML=fields[kind].map(f=>fieldHTML(f,record[f.name]??'')).join('');
     const dlg=$('#appDialog');dlg.showModal();
   }
   function saveDialog(ev){
-    ev.preventDefault();if(!currentDialog)return;const {kind,id,opts}=currentDialog;const form=new FormData($('#dialogForm'));const obj={};for(const f of fields[kind])obj[f.name]=form.get(f.name)||'';
+    ev.preventDefault();if(!currentDialog)return;const {kind,id,opts}=currentDialog;if(currentDialog.conflict){toast('This record changed in another tab. Copy your edits, then reopen it.');return;}const form=new FormData($('#dialogForm'));const obj={};for(const f of fields[kind])obj[f.name]=form.get(f.name)||'';
     if(kind==='project'){
       obj.area=Number(obj.area)||0;obj.clientName=obj.clientName.trim();if(obj.clientId){const c=contact(obj.clientId);if(c)obj.clientName=c.name;}
       if(obj.partnerId){const c=contact(obj.partnerId);if(c&&c.company)obj.clientName=obj.clientName||c.company;}
-      if(id){Object.assign(project(id),obj);}else{const p={...obj,id:uid(),rooms:[],estimates:[]};db.projects.unshift(p);}
+      if(id){Object.assign(project(id),obj);}else{const p={...obj,id:uid(),rooms:[],estimates:[],photos:{before:[],after:[]}};db.projects.unshift(p);}
     }else if(kind==='contact'){
-      if(id)Object.assign(contact(id),obj);else db.contacts.unshift({...obj,id:uid()});
+      if(id){Object.assign(contact(id),obj);db.projects.forEach(p=>{if(p.clientId===id)p.clientName=obj.name;if(p.partnerId===id&&!p.clientId)p.clientName=obj.company||obj.name;});}else db.contacts.unshift({...obj,id:uid()});
     }else if(kind==='event'){
       if(id)Object.assign(db.events.find(e=>e.id===id),obj);else db.events.push({...obj,id:uid(),status:'Planned'});
     }else if(kind==='room'){
       const p=project(opts.projectId||selectedLayoutProject);if(!p){toast('Choose a project first.');return;}p.rooms=p.rooms||[];const len=Number(obj.length)||0,wid=Number(obj.width)||0;obj.length=len;obj.width=wid;obj.area=Math.round(len*wid*100)/100;
-      if(opts.id){const r=p.rooms.find(x=>x.id===opts.id);Object.assign(r,obj);}else p.rooms.push({...obj,id:uid()});
+      if(opts.id){const r=p.rooms.find(x=>x.id===opts.id);Object.assign(r,obj);}else p.rooms.push({...obj,id:uid()});p.area=Math.round(p.rooms.reduce((sum,r)=>sum+(Number(r.area)||0),0)*100)/100;
     }else if(kind==='email'){
       const c=contact(obj.contactId);db.mailLog.unshift({id:uid(),date:todayISO(),contact:c?.name||'No contact',subject:obj.subject,body:obj.body});
     }else if(kind==='line'){
       if(!lastEstimate){toast('Build an estimate first.');return;}lastEstimate.items.push({id:uid(),name:obj.name,product:obj.product||obj.name,qty:Math.max(0,Number(obj.qty)||0),unit:obj.unit||'sq ft',price:Math.max(0,Number(obj.price)||0),kind:'material',payer:lastEstimate.payer,required:false});refreshEstimateTotals();
     }
-    save();$('#appDialog').close();renderAll();if(kind==='line')renderEstimateResult();toast(kind==='email'?'Communication note saved.':kind==='line'?'Material line added.':'Saved to this browser.');
+    if(kind!=='line'&&!save())return;$('#appDialog').close();renderAll();if(kind==='line')renderEstimateResult();toast(kind==='email'?'Communication note saved.':kind==='line'?'Material line added.':'Saved to this browser.');
   }
   function deleteThing(kind,id,roomProjectId=''){
     const labels={project:'project and its saved estimate/layout details',contact:'contact',event:'calendar event',room:'room measurement'};
@@ -281,8 +309,8 @@
     if(kind==='project')db.projects=db.projects.filter(x=>x.id!==id);
     if(kind==='contact')db.contacts=db.contacts.filter(x=>x.id!==id);
     if(kind==='event')db.events=db.events.filter(x=>x.id!==id);
-    if(kind==='room'){const p=project(roomProjectId||selectedLayoutProject);if(p)p.rooms=(p.rooms||[]).filter(x=>x.id!==id);}
-    save();renderAll();toast('Removed.');
+    if(kind==='room'){const p=project(roomProjectId||selectedLayoutProject);if(p){p.rooms=(p.rooms||[]).filter(x=>x.id!==id);p.area=Math.round(p.rooms.reduce((sum,r)=>sum+(Number(r.area)||0),0)*100)/100;}}
+    if(!save())return;renderAll();toast('Removed.');
   }
   function switchView(name){
     $$('.view').forEach(v=>v.classList.toggle('active',v.id===`view-${name}`));
@@ -291,7 +319,9 @@
     $('#sidebar').classList.remove('open');window.scrollTo({top:0,behavior:'smooth'});
     if(name==='estimates')renderEstimateSelects();if(name==='layouts')renderLayouts();
   }
-  function goEstimate(projectId){switchView('estimates');if(projectId){$('#estProject').value=projectId;const p=project(projectId);if(p){$('#estArea').value=p.area||500;$('#estPayer').value=p.materialPayer||'Client';$('#estType').value=categoryIdFromName(p.floorType)||'auto';if(p.conditions?.toLowerCase().includes('pet'))$('#estCondition').value='pets';renderMaterialOptions();}}}
+  function clearEstimateResult(){lastEstimate=null;savedEstimateSnapshot=null;$('#estimateResult').className='estimate-result empty-result';$('#estimateResult').innerHTML='<div class="empty-illustration">$</div><h2>Your estimate appears here</h2><p>Choose the floor, area, and payer to see material, labor, removal, and trim line items with shopping links.</p>';}
+  function goEstimate(projectId){clearEstimateResult();switchView('estimates');if(projectId){$('#estProject').value=projectId;const p=project(projectId);if(p){$('#estArea').value=p.area||500;$('#estPayer').value=p.materialPayer||'Client';$('#estType').value=categoryIdFromName(p.floorType)||'auto';if(p.conditions?.toLowerCase().includes('pet'))$('#estCondition').value='pets';renderMaterialOptions();}}}
+  function openSavedEstimate(projectId){const p=project(projectId);const saved=p?.estimates?.[0];if(!saved){goEstimate(projectId);return;}goEstimate(projectId);savedEstimateSnapshot=JSON.stringify(saved);lastEstimate={...structuredClone(saved),projectId};$('#estRoom').value=saved.room||'Room';$('#estArea').value=saved.area||'';$('#estPayer').value=saved.payer||'Client';$('#estType').value=saved.type||'auto';renderMaterialOptions();renderEstimateResult();}
   function categoryIdFromName(name){const x=String(name||'').toLowerCase();if(x.includes('lvp')||x.includes('vinyl'))return x.includes('sheet')?'sheet-vinyl':'lvp';if(x.includes('laminate'))return 'laminate';if(x.includes('engineered'))return 'engineered';if(x.includes('solid'))return 'solid';if(x.includes('tile'))return 'tile';if(x.includes('carpet'))return 'carpet';return '';}
   function goLayout(projectId){switchView('layouts');selectedLayoutProject=projectId||selectedLayoutProject||db.projects[0]?.id||'';renderLayouts();}
   function recommendation(){const id=chooseType();return id;}
@@ -301,13 +331,18 @@
     if(room&&Number(room.length)>0&&Number(room.width)>0)return {feet:Math.round((2*(Number(room.length)+Number(room.width)))*100)/100,source:'measured room dimensions'};
     return {feet:Math.round(4*Math.sqrt(Math.max(0,area))),source:'rough square-room estimate'};
   }
-  function accessoryLine(id,name,product,qty,unit,payer,note,price=0){return {id,name,product,qty,unit,price,kind:'material',payer,required:false,note};}
+  function accessoryLine(id,name,product,qty,unit,payer,note,price=0){return {id,name,product,qty,unit,price,kind:'material',payer,required:false,note,shop:'homedepot'};}
+  function itemStoreUrl(item){const query=`${item.name} ${item.product||''}`.trim();return `https://www.homedepot.com/s/${encodeURIComponent(query)}`;}
+  function renderShoppingPlan(e){
+    const rows=e.items.map(item=>{const qty=Number(item.qty)||0;return `<div class="shopping-plan-row"><div class="shopping-plan-item"><b>${esc(item.name)}</b><small>${qty>0?`${qty} ${esc(item.unit)}`:'Quantity TBD · confirm at site'} · ${Number(item.price)>0?money(qty*Number(item.price)):'price TBD'}</small></div><div class="shopping-plan-links"><a class="mini-btn" href="${esc(itemStoreUrl(item))}" target="_blank" rel="noopener">Search Home Depot ↗</a></div></div>`;}).join('');
+    return `<section class="store-plan"><div class="store-plan-head"><div><p class="eyebrow">HOME DEPOT · SHOPPING LIST</p><h3>Review each material, then add it to your cart</h3></div><div class="store-plan-actions"><button id="copyShoppingList" class="mini-btn" type="button">Copy list</button><a class="mini-btn" href="https://www.homedepot.com/cart" target="_blank" rel="noopener">Open Home Depot cart ↗</a></div></div><p class="fine-print">Search links and quantities are prepared below. This list does not prefill or submit a Home Depot cart; confirm exact products, quantities, local stock, and prices on the store site.</p><div class="shopping-plan-list">${rows}</div><p class="store-plan-note">Home Depot’s site can share an existing cart by email after you add items there. <a href="https://www.homedepot.com/c/share-a-cart" target="_blank" rel="noopener">Home Depot cart-sharing help ↗</a></p></section>`;
+  }
   function buildEstimate(){
     const type=recommendation();const chosenId=$('#estMaterial').value;const main=material(chosenId)||materialForType(type);
     const area=Math.max(0,Number($('#estArea').value)||0);if(!area){toast('Enter an area greater than zero.');return;}
     const waste=Math.max(0,Number($('#estWaste').value)||0)/100;const qty=Math.round(area*(1+waste)*100)/100;
     const unitPrice=Math.max(0,Number($('#estUnitPrice').value)||0);const payer=$('#estPayer').value;const projectId=$('#estProject').value;const roomName=$('#estRoom').value||'Room';const town=project(projectId)?.town||'Linden, MI';
-    const items=[{id:'floor',name:main.name,product:main.product,qty,unit:main.unit,price:unitPrice,kind:'material',payer,required:true}];
+    const items=[{id:'floor',name:main.name,product:main.product,qty,unit:main.unit,price:unitPrice,kind:'material',payer,required:true,shop:'homedepot'}];
     if(['lvp','laminate','engineered'].includes(type))items.push(accessoryLine('underlay','Underlayment (if required)','Foam / moisture-barrier underlayment',qty,'sq ft',payer,'Remove if the selected floor has attached pad or its manufacturer does not require underlayment.',material('underlay').price));
     if(type==='carpet'){
       const edge=estimatePerimeter(area,projectId,roomName);
@@ -338,20 +373,19 @@
     const removeMin=remove?area*Number(remove.low):0;const removeMax=remove?area*Number(remove.high):0;
     const clientMaterials=payer==='Client'?itemTotal:0;const partnerMaterials=payer==='Partner'?itemTotal:0;
     const clientMin=(laborMin??0)+removeMin+clientMaterials;const clientMax=(laborMax??0)+removeMax+clientMaterials;
-    lastEstimate={id:uid(),date:todayISO(),label:$('#estLabel').value||'Flooring estimate',projectId,room:roomName,type,area,waste,payer,town,mainMaterialId:main.id,items,laborMin,laborMax,removeMin,removeMax,removeName:remove?.name||'',clientMin,clientMax,partnerMaterials};
+    savedEstimateSnapshot=null;lastEstimate={id:uid(),date:todayISO(),label:$('#estLabel').value||'Flooring estimate',projectId,room:roomName,type,area,waste,payer,town,mainMaterialId:main.id,items,laborMin,laborMax,removeMin,removeMax,removeName:remove?.name||'',clientMin,clientMax,partnerMaterials};
     renderEstimateResult();
   }
   function renderEstimateResult(){
-    const e=lastEstimate;if(!e)return;const rate=laborInstallFor(e.type);const installText=e.laborMin==null?'Labor rate needed':`${money(rate.low)}–${money(rate.high)} / sq ft`;const store=storeLinks(material(e.mainMaterialId)?.query||material(e.mainMaterialId)?.name,e.town);
+    const e=lastEstimate;if(!e)return;const rate=laborInstallFor(e.type);const installText=e.laborMin==null?'Labor rate needed':`${money(rate.low)}–${money(rate.high)} / sq ft`;
     const rows=e.items.map((it,idx)=>`<div class="breakdown-row"><div><span>${esc(it.name)}</span><small>${esc(it.product)} · <input class="line-edit" data-line="${idx}" data-key="qty" type="number" min="0" step="0.01" value="${it.qty}" aria-label="Quantity for ${esc(it.name)}"> ${esc(it.unit)} × <input class="line-edit" data-line="${idx}" data-key="price" type="number" min="0" step="0.01" value="${Number(it.price).toFixed(2)}" aria-label="Unit price for ${esc(it.name)}"> / ${esc(it.unit)}</small>${it.note?`<span class="line-note">${esc(it.note)}</span>`:''}${Number(it.price)<=0?'<span class="line-note price-needed">Price not set — enter a current price or remove if not needed.</span>':''}<span class="payer-badge">Material payer: ${esc(it.payer)}</span></div><b>${money(it.qty*it.price)}${it.required?'':` <button class="remove-line" data-remove-line="${idx}" title="Remove material line">×</button>`}</b></div>`).join('');
     const unpriced=e.items.filter(it=>Number(it.price)<=0);const materialReview=unpriced.length?`<p class="estimate-warning">${unpriced.length} suggested supply line${unpriced.length===1?' needs':'s need'} review. Conditional or unpriced lines do not add to the total until you enter the quantity and current price. Remove anything the site or manufacturer does not require.</p>`:'';
     $('#estimateResult').className='estimate-result';
-    $('#estimateResult').innerHTML=`<div class="estimate-top"><div><p class="eyebrow">${esc(e.label.toUpperCase())}</p><h2>${esc(e.room)} · ${esc(floorTypeOptions().find(x=>x.value===e.type)?.label||'Flooring')}</h2><p>${esc(projectName(e.projectId))} · ${esc(e.town)} · ${e.area.toLocaleString()} sq ft · ${Math.round(e.waste*100)}% waste included</p></div><span class="tag tag-gold">PLANNING ESTIMATE</span></div><div class="estimate-total"><small>Client labor + client materials</small><strong>${e.laborMin==null?'Rate needed':`${money(e.clientMin)} – ${money(e.clientMax)}`}</strong><span>${e.payer==='Partner'?`Partner material amount shown separately: ${money(e.partnerMaterials)}`:`Materials at cost included in client range`}</span></div><div class="estimate-breakdown"><div class="breakdown-head"><span>LINE ITEM · EDIT QTY / UNIT PRICE</span><span></span><span style="text-align:right">TOTAL</span></div>${rows}<div class="breakdown-row add-line-row"><button class="mini-btn" id="addEstimateLine">＋ Add material line</button></div><div class="breakdown-row"><div><span>Installation labor</span><small>${e.area.toLocaleString()} sq ft × ${esc(installText)} · from uploaded partner price sheet</small></div><b>${e.laborMin==null?'Set labor rate':`${money(e.laborMin)} – ${money(e.laborMax)}`}</b></div>${e.removeName?`<div class="breakdown-row"><div><span>Tear-out · ${esc(e.removeName)}</span><small>${e.area.toLocaleString()} sq ft × ${money(db.labor.removal[$('#estExisting').value].low)}–${money(db.labor.removal[$('#estExisting').value].high)} / sq ft</small></div><b>${money(e.removeMin)} – ${money(e.removeMax)}</b></div>`:''}<div class="breakdown-row"><div><span>Material subtotal · ${esc(e.payer)} pays</span><small>No material markup added. Confirm actual retail price.</small></div><b>${money(e.items.reduce((s,x)=>s+x.qty*x.price,0))}</b></div></div><div class="shopping-block"><h3>Shop this material · online or near ${esc(e.town)}</h3><div class="shopping-links">${store.map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)} ↗</a>`).join('')}</div><p class="fine-print">Links open current retailer searches; they do not reserve stock or confirm a store price.</p></div>${e.laborMin==null?'<p class="estimate-warning">Sheet vinyl labor is not listed on the uploaded sheet. Add your rate in Pricing & materials before sending a quote.</p>':''}<div class="estimate-actions"><button class="btn btn-gold" id="saveEstimate">Save to project</button><button class="btn btn-outline" id="printEstimate">Print estimate</button></div><p class="estimate-warning">Estimate only; verify measurements, subfloor, trim, stairs, local tax, and current material availability before quoting.</p>`;
+    $('#estimateResult').innerHTML=`<div class="estimate-top"><div><p class="eyebrow">${esc(e.label.toUpperCase())}</p><h2>${esc(e.room)} · ${esc(floorTypeOptions().find(x=>x.value===e.type)?.label||'Flooring')}</h2><p>${esc(projectName(e.projectId))} · ${esc(e.town)} · ${e.area.toLocaleString()} sq ft · ${Math.round(e.waste*100)}% waste included</p></div><span class="tag tag-gold">PLANNING ESTIMATE</span></div><div class="estimate-total"><small>Client labor + client materials</small><strong>${e.laborMin==null?'Rate needed':`${money(e.clientMin)} – ${money(e.clientMax)}`}</strong><span>${e.payer==='Partner'?`Partner material amount shown separately: ${money(e.partnerMaterials)}`:`Materials at cost included in client range`}</span></div><div class="estimate-breakdown"><div class="breakdown-head"><span>LINE ITEM · EDIT QTY / UNIT PRICE</span><span></span><span style="text-align:right">TOTAL</span></div>${rows}<div class="breakdown-row add-line-row"><button class="mini-btn" id="addEstimateLine">＋ Add material line</button></div><div class="breakdown-row"><div><span>Installation labor</span><small>${e.area.toLocaleString()} sq ft × ${esc(installText)} · from uploaded partner price sheet</small></div><b>${e.laborMin==null?'Set labor rate':`${money(e.laborMin)} – ${money(e.laborMax)}`}</b></div>${e.removeName?`<div class="breakdown-row"><div><span>Tear-out · ${esc(e.removeName)}</span><small>${e.area.toLocaleString()} sq ft × ${money(db.labor.removal[$('#estExisting').value].low)}–${money(db.labor.removal[$('#estExisting').value].high)} / sq ft</small></div><b>${money(e.removeMin)} – ${money(e.removeMax)}</b></div>`:''}<div class="breakdown-row"><div><span>Material subtotal · ${esc(e.payer)} pays</span><small>No material markup added. Confirm actual retail price.</small></div><b>${money(e.items.reduce((s,x)=>s+x.qty*x.price,0))}</b></div></div>${renderShoppingPlan(e)}${e.laborMin==null?'<p class="estimate-warning">Sheet vinyl labor is not listed on the uploaded sheet. Add your rate in Pricing & materials before sending a quote.</p>':''}<div class="estimate-actions"><button class="btn btn-gold" id="saveEstimate">Save to project</button><button class="btn btn-outline" id="printEstimate">Print estimate</button></div><p class="estimate-warning">Estimate only; verify measurements, subfloor, trim, stairs, local tax, and current material availability before quoting.</p>`;
     if(materialReview)$('#estimateResult .estimate-actions')?.insertAdjacentHTML('beforebegin',materialReview);
     if(e.type==='tile'){
       const warning=document.createElement('p');warning.className='estimate-warning';warning.textContent='Thinset, grout, spacers, substrate, and edge trim are now listed in the install package. Their quantities and costs depend on tile size, joint, and subfloor; verify the allowance and enter current prices before quoting.';
       $('#estimateResult .estimate-actions').before(warning);
-      const links=storeLinks('tile thinset grout',e.town);const setting=document.createElement('p');setting.className='fine-print';setting.innerHTML=`Tile setting supplies: ${links.map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)} ↗</a>`).join(' · ')}`;$('#estimateResult .shopping-block').append(setting);
     }
   }
   function refreshEstimateTotals(){
@@ -362,7 +396,7 @@
     if(lastEstimate?.items[idx]){lastEstimate.items[idx][key]=value;refreshEstimateTotals();renderEstimateResult();}
   }
   function saveEstimate(){
-    if(!lastEstimate)return;const p=project(lastEstimate.projectId);if(!p){toast('Link this estimate to a project before saving.');return;}p.estimates=p.estimates||[];p.estimates.unshift({...lastEstimate,items:lastEstimate.items.map(x=>({...x}))});p.area=lastEstimate.area;p.floorType=floorTypeOptions().find(x=>x.value===lastEstimate.type)?.label||p.floorType;p.materialPayer=lastEstimate.payer;save();renderAll();toast('Estimate saved to project.');
+    if(!lastEstimate)return;const p=project(lastEstimate.projectId);if(!p){toast('Link this estimate to a project before saving.');return;}p.estimates=p.estimates||[];const estimateCopy={...lastEstimate,items:lastEstimate.items.map(x=>({...x}))};const existing=p.estimates.findIndex(e=>e.id===lastEstimate.id);if(savedEstimateSnapshot!==null&&(existing<0||JSON.stringify(p.estimates[existing])!==savedEstimateSnapshot)){toast('This estimate changed in another tab. Copy your edits, then reopen it.');return;}if(existing>=0)p.estimates.splice(existing,1);p.estimates.unshift(estimateCopy);p.area=lastEstimate.area;p.floorType=floorTypeOptions().find(x=>x.value===lastEstimate.type)?.label||p.floorType;p.materialPayer=lastEstimate.payer;if(!save())return;savedEstimateSnapshot=JSON.stringify(estimateCopy);renderAll();toast('Estimate saved to project.');
   }
   function applyTemplate(){
     const template=$('#mailTemplate').value;const c=contact($('#mailContact').value);const n=c?.name?.split(' ')[0]||'there';
@@ -378,9 +412,9 @@
     const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`sots-flooring-office-backup-${todayISO()}.json`;a.click();URL.revokeObjectURL(a.href);toast('Backup downloaded. Keep it somewhere safe.');
   }
   function importBackup(file){
-    const reader=new FileReader();reader.onload=()=>{try{const next=JSON.parse(reader.result);if(!Array.isArray(next.projects)||!Array.isArray(next.contacts)||!Array.isArray(next.materials))throw new Error('Not a Swords Flooring Office backup');if(!confirm('Replace this browser workspace with the imported backup?'))return;db=next;save();renderAll();toast('Backup imported.');}catch(e){toast(`Could not import backup: ${e.message}`);}};reader.readAsText(file);
+    const reader=new FileReader();reader.onload=()=>{try{const next=JSON.parse(reader.result);if(!Array.isArray(next.projects)||!Array.isArray(next.contacts)||!Array.isArray(next.materials))throw new Error('Not a Swords Flooring Office backup');if(!confirm('Replace this browser workspace with the imported backup?'))return;db=next;if(!save())return;renderAll();toast('Backup imported.');}catch(e){toast(`Could not import backup: ${e.message}`);}};reader.readAsText(file);
   }
-  function resetPrices(){if(!confirm('Restore material and labor prices to the current app defaults?'))return;db.materials=structuredClone(materialSeed);db.pricingVersion=pricingVersion;db.labor=structuredClone(laborSeed);save();renderAll();toast('Pricing defaults restored.');}
+  function resetPrices(){if(!confirm('Restore material and labor prices to the current app defaults?'))return;db.materials=structuredClone(materialSeed);db.pricingVersion=pricingVersion;db.labor=structuredClone(laborSeed);if(!save())return;renderAll();toast('Pricing defaults restored.');}
 
   document.addEventListener('click',ev=>{
     const nav=ev.target.closest('[data-view]');if(nav){switchView(nav.dataset.view);return;}
@@ -392,8 +426,14 @@
     const de=ev.target.closest('[data-delete-event]');if(de){deleteThing('event',de.dataset.deleteEvent);return;}
     const er=ev.target.closest('[data-delete-room]');if(er){deleteThing('room',er.dataset.deleteRoom,selectedLayoutProject);return;}
     const est=ev.target.closest('[data-est-project]');if(est){goEstimate(est.dataset.estProject);return;}
+    const savedEstimate=ev.target.closest('[data-saved-estimate]');if(savedEstimate){openSavedEstimate(savedEstimate.dataset.savedEstimate);return;}
     const lay=ev.target.closest('[data-layout-project]');if(lay){goLayout(lay.dataset.layoutProject);return;}
+    const photos=ev.target.closest('[data-project-photos]');if(photos){openProjectPhotos(photos.dataset.projectPhotos);return;}
+    const scheduleProject=ev.target.closest('[data-project-schedule]');if(scheduleProject){openDialog('event','',{projectId:scheduleProject.dataset.projectSchedule});return;}
+    const addPhoto=ev.target.closest('[data-add-photo-stage]');if(addPhoto){$(`#${addPhoto.dataset.addPhotoStage}PhotoInput`).click();return;}
+    const removePhoto=ev.target.closest('[data-remove-photo]');if(removePhoto){removeProjectPhoto(removePhoto.dataset.photoStage,removePhoto.dataset.removePhoto);return;}
     const rm=ev.target.closest('[data-remove-line]');if(rm&&lastEstimate){lastEstimate.items.splice(Number(rm.dataset.removeLine),1);refreshEstimateTotals();renderEstimateResult();return;}
+    if(ev.target.id==='copyShoppingList'){copyShoppingList();return;}
     if(ev.target.id==='addEstimateLine'){openDialog('line');return;}
     if(ev.target.id==='saveEstimate'){saveEstimate();return;}
     if(ev.target.id==='printEstimate'){window.print();return;}
@@ -401,6 +441,11 @@
   $('#dialogForm').addEventListener('submit',saveDialog);
   $('#closeDialog').addEventListener('click',()=>$('#appDialog').close());
   $('#cancelDialog').addEventListener('click',()=>$('#appDialog').close());
+  $('#photosDialog').addEventListener('close',()=>{activePhotoProjectId='';});
+  $('#closePhotosDialog').addEventListener('click',()=>$('#photosDialog').close());
+  $('#closePhotosDone').addEventListener('click',()=>$('#photosDialog').close());
+  $('#beforePhotoInput').addEventListener('change',e=>{addProjectPhotos('before',e.target.files);e.target.value='';});
+  $('#afterPhotoInput').addEventListener('change',e=>{addProjectPhotos('after',e.target.files);e.target.value='';});
   $('#mobileMenu').addEventListener('click',()=>$('#sidebar').classList.toggle('open'));
   $('#projectSearch').addEventListener('input',renderProjects);$('#projectFilter').addEventListener('change',renderProjects);
   $('#contactSearch').addEventListener('input',renderContacts);$('#contactFilter').addEventListener('change',renderContacts);
@@ -409,20 +454,30 @@
   $('#resetScheduleDates').addEventListener('click',()=>{$('#scheduleFrom').value=todayISO();$('#scheduleTo').value=offsetDate(30);renderSchedule();});
   $('#estType').addEventListener('change',renderMaterialOptions);$('#estCondition').addEventListener('change',renderMaterialOptions);
   $('#estMaterial').addEventListener('change',()=>{$('#estUnitPrice').value=Number(material($('#estMaterial').value)?.price||0).toFixed(2);});
-  $('#estProject').addEventListener('change',()=>{const p=project($('#estProject').value);if(p){$('#estArea').value=p.area||500;$('#estPayer').value=p.materialPayer||'Client';$('#estRoom').value=p.rooms?.[0]?.name||'Main room';const type=categoryIdFromName(p.floorType);if(type)$('#estType').value=type;renderMaterialOptions();}});
+  $('#estProject').addEventListener('change',()=>{clearEstimateResult();const p=project($('#estProject').value);if(p){$('#estArea').value=p.area||500;$('#estPayer').value=p.materialPayer||'Client';$('#estRoom').value=p.rooms?.[0]?.name||'Main room';const type=categoryIdFromName(p.floorType);if(type)$('#estType').value=type;renderMaterialOptions();}});
   $('#runEstimate').addEventListener('click',buildEstimate);
   $('#estimateResult').addEventListener('change',e=>{if(e.target.matches('.line-edit'))updateEstimateLine(e.target);});
   $('#layoutProject').addEventListener('change',()=>{selectedLayoutProject=$('#layoutProject').value;renderLayouts();});
   $('#printLayout').addEventListener('click',()=>window.print());
   $('#mailTemplate').addEventListener('change',applyTemplate);$('#mailContact').addEventListener('change',()=>{if($('#mailTemplate').value!=='custom')applyTemplate();});
   $('#openMailApp').addEventListener('click',sendMailDraft);
-  $('#saveEmailNote').addEventListener('click',()=>{const c=contact($('#mailContact').value);if(!$('#mailSubject').value&&!$('#mailBody').value){toast('Write a note first.');return;}db.mailLog.unshift({id:uid(),date:todayISO(),contact:c?.name||'No contact',subject:$('#mailSubject').value||'Communication note',body:$('#mailBody').value});save();renderMail();toast('Note added to communication log.');});
+  $('#saveEmailNote').addEventListener('click',()=>{const c=contact($('#mailContact').value);if(!$('#mailSubject').value&&!$('#mailBody').value){toast('Write a note first.');return;}db.mailLog.unshift({id:uid(),date:todayISO(),contact:c?.name||'No contact',subject:$('#mailSubject').value||'Communication note',body:$('#mailBody').value});if(!save())return;renderMail();toast('Note added to communication log.');});
   $('#exportBtn').addEventListener('click',exportBackup);
   $('#importFile').addEventListener('change',e=>{if(e.target.files[0])importBackup(e.target.files[0]);e.target.value='';});
   $('#resetPrices').addEventListener('click',resetPrices);
-  $('#laborTable').addEventListener('change',e=>{const x=e.target;if(x.matches('[data-labor-id]')){const r=db.labor.install[x.dataset.laborId];if(r&&r.custom){r[x.dataset.laborBound]=x.value===''?null:Math.max(0,Number(x.value)||0);save();toast('Labor rate updated.');}}});
-  $('#materialTable').addEventListener('change',e=>{if(e.target.matches('.price-edit')){const m=material(e.target.dataset.priceId);if(m){m.price=Math.max(0,Number(e.target.value)||0);save();renderMaterialOptions();toast('Material benchmark updated.');}}});
-  $('#clearDemo').addEventListener('click',()=>{if(!db.demo)return;if(!confirm('Clear the sample records and start with a blank workspace?'))return;db={...initialData(),demo:false,contacts:[],projects:[],events:[],mailLog:[]};save();renderAll();toast('Blank workspace ready.');});
+  $('#laborTable').addEventListener('change',e=>{const x=e.target;if(x.matches('[data-labor-id]')){const r=db.labor.install[x.dataset.laborId];if(r&&r.custom){r[x.dataset.laborBound]=x.value===''?null:Math.max(0,Number(x.value)||0);if(!save())return;toast('Labor rate updated.');}}});
+  $('#materialTable').addEventListener('change',e=>{if(e.target.matches('.price-edit')){const m=material(e.target.dataset.priceId);if(m){m.price=Math.max(0,Number(e.target.value)||0);if(!save())return;renderMaterialOptions();toast('Material benchmark updated.');}}});
+  $('#clearDemo').addEventListener('click',()=>{if(!db.demo)return;if(!confirm('Clear the sample records and start with a blank workspace?'))return;db={...initialData(),demo:false,contacts:[],projects:[],events:[],mailLog:[]};if(!save())return;renderAll();toast('Blank workspace ready.');});
+
+  window.addEventListener('storage',event=>{
+    if(event.key!==STORE_KEY||!event.newValue)return;let incoming;
+    try{incoming=JSON.parse(localStorage.getItem(STORE_KEY)||event.newValue);}catch{return;}
+    if(!Array.isArray(incoming.projects)||!Array.isArray(incoming.contacts))return;
+    db=incoming;lastPersistedSnapshot=JSON.stringify(incoming);
+    if($('#appDialog').open&&currentDialog?.id){const {kind,id,snapshot}=currentDialog;const record=kind==='project'?project(id):kind==='contact'?contact(id):kind==='event'?db.events.find(e=>e.id===id):null;if(!record||JSON.stringify(fields[kind].map(f=>record[f.name]??''))!==snapshot)currentDialog.conflict=true;}
+    if(lastEstimate?.projectId){const linked=project(lastEstimate.projectId);if(linked)lastEstimate.town=linked.town||lastEstimate.town;else lastEstimate.projectId='';}
+    renderAll();if(lastEstimate)renderEstimateResult();toast(currentDialog?.conflict&&$('#appDialog').open?'This record changed in another tab. Copy your edits, then reopen it.':'Synced changes from another open app tab.');
+  });
 
   renderAll();
 })();

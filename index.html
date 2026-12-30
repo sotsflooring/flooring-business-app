@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=materials-20261229">
+  <link rel="stylesheet" href="styles.css?v=office-photos-sync-20261229">
 </head>
 <body class="pin-locked">
   <section id="pinGate" class="pin-gate" aria-labelledby="pinTitle" aria-describedby="pinHint">
@@ -45,7 +45,7 @@
         <button class="nav-item" data-view="pricing"><span class="nav-ico">▥</span>Pricing & materials</button>
       </nav>
       <div class="sidebar-bottom">
-        <div class="storage-note"><span class="green-dot"></span><span><b>Local workspace</b><small>Saved in this browser</small></span></div>
+        <div class="storage-note"><span class="green-dot"></span><span><b>Local workspace</b><small>Saved here · syncs open tabs</small></span></div>
         <button id="exportBtn" class="side-utility">⇩ &nbsp; Backup / export</button>
         <label class="side-utility import-label" for="importFile">⇧ &nbsp; Import backup</label><input id="importFile" type="file" accept="application/json,.json" hidden>
       </div>
@@ -138,8 +138,9 @@
   </div>
   <div class="toast" id="toast" role="status"></div>
   <dialog id="appDialog" class="app-dialog"><form id="dialogForm" method="dialog"><div class="dialog-head"><div><p class="eyebrow" id="dialogEyebrow">WORKSPACE</p><h2 id="dialogTitle">Add new</h2></div><button type="button" class="close-dialog" id="closeDialog" aria-label="Close">×</button></div><div id="dialogFields" class="dialog-fields"></div><div class="dialog-actions"><button type="button" class="btn btn-outline" id="cancelDialog">Cancel</button><button type="submit" class="btn btn-gold" id="saveDialog">Save</button></div></form></dialog>
+  <dialog id="photosDialog" class="photo-dialog" aria-labelledby="photoDialogTitle"><div class="photo-dialog-head"><div><p class="eyebrow">PROJECT PHOTO LOG</p><h2 id="photoDialogTitle">Project photos</h2><p>Keep a visual record of the work from start to finish.</p></div><button type="button" class="close-dialog" id="closePhotosDialog" aria-label="Close project photos">×</button></div><p class="photo-storage-note">Photos are compressed and saved in this browser. Up to four before and four after photos per project.</p><div id="projectPhotoGallery" class="project-photo-gallery"></div><input id="beforePhotoInput" type="file" accept="image/*" multiple hidden><input id="afterPhotoInput" type="file" accept="image/*" multiple hidden><div class="photo-dialog-foot"><span>Changes sync to other open tabs on this device.</span><button type="button" class="btn btn-gold btn-small" id="closePhotosDone">Done</button></div></dialog>
   <script src="access-gate.js"></script>
   <script src="pricing-data.js"></script>
-  <script src="app.js?v=materials-20261229"></script>
+  <script src="app.js?v=office-photos-sync-20261229"></script>
 </body>
 </html>

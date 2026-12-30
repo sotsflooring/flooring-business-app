@@ -7,11 +7,12 @@ const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
 test('projects allow an unset client and payer without deriving a client from a partner', () => {
+  const saveDialog = app.slice(app.indexOf('function saveDialog'), app.indexOf('function deleteThing'));
   assert.match(app, /name:'clientName',label:'Client \/ property name \(optional\)'/);
   assert.match(app, /name:'materialPayer'.*empty:'Not set'/);
   assert.match(app, /record=\{status:'Measure scheduled',materialPayer:'',plannedDate:''/);
-  assert.doesNotMatch(app, /if\(obj\.partnerId\)[^\n]*obj\.clientName/);
-  assert.doesNotMatch(app, /p\.partnerId===id[^\n]*p\.clientName=/);
+  assert.doesNotMatch(saveDialog, /if\(obj\.partnerId\)[^\n]*obj\.clientName/);
+  assert.doesNotMatch(saveDialog, /p\.partnerId===id[^\n]*p\.clientName=/);
   assert.match(app, /projectClientName\(p\)\|\|'Client not set'/);
   assert.match(app, /materialPayer\|\|'Not set'/);
 });
@@ -43,5 +44,21 @@ test('linked project context is shown in partners and linked schedule events wit
 });
 
 test('modified app script is cache-busted', () => {
-  assert.match(html, /app\.js\?v=office-link-context-payer-20261230/);
+  assert.match(html, /app\.js\?v=office-delete-controls-20261230/);
+  assert.match(html, /styles\.css\?v=office-delete-controls-20261230/);
+});
+
+test('delete controls cover every requested record type and preserve cross-page references safely', () => {
+  for (const action of ['data-delete-project', 'data-delete-contact', 'data-delete-event', 'data-delete-estimate', 'data-delete-room', 'data-delete-layouts']) assert.match(app, new RegExp(action));
+  assert.match(app, /Linked schedule events will stay on the calendar but be unlinked from this project/);
+  assert.match(app, /if\(e\.projectId===id\)e\.projectId=''/);
+  assert.match(app, /if\(p\.clientId===id\)\{p\.clientId=''/);
+  assert.match(app, /if\(p\.partnerId===id\)\{p\.partnerId=''/);
+  assert.match(app, /saved\.roomId=keys\.get\(saved\.roomId\)/);
+  assert.match(app, /keys\.set\(key,layoutRoomKey\(room,remaining\.length\)\)/);
+  assert.match(app, /data-delete-room="\$\{esc\(layoutRoomKey\(r,i\)\)\}"/);
+  assert.match(app, /targetProject\.estimates=targetProject\.estimates\.filter\(e=>e!==estimate\)/);
+  assert.match(app, /Delete all layouts/);
+  assert.match(app, /Delete project/);
+  assert.match(app, /Delete estimate/);
 });

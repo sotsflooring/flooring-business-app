@@ -138,7 +138,7 @@
     const query=($('#projectSearch')?.value||'').trim().toLowerCase(); const filter=$('#projectFilter')?.value||'all';
     const arr=db.projects.filter(p=>(filter==='all'||p.status===filter)&&`${p.title} ${p.clientName} ${p.town} ${projectWorkSummary(p)}`.toLowerCase().includes(query));
     $('#projectsList').innerHTML=arr.length?arr.map(p=>`<article class="project-tile"><div class="project-tile-top"><span class="tag tag-blue"><i class="status-dot"></i>${esc(p.status)}</span><button class="row-open" data-edit-project="${p.id}" aria-label="Edit ${esc(p.title)}">•••</button></div><h3>${esc(p.title)}</h3><div class="client-line">Client: ${esc(projectClientName(p)||'Client not set')}${projectPartnerName(p)?` · Partner: ${esc(projectPartnerName(p))}`:''} · ${esc(projectLocation(p))}</div><div class="project-stats"><span>Work<b>${esc(projectWorkSummary(p))}</b></span><span>Floor area<b>${p.area?`${Number(p.area).toLocaleString()} sq ft`:'TBD'}</b></span><span>Next date<b>${dateText(p.plannedDate)}</b></span></div><div class="tile-foot"><span class="client-line">Materials: ${esc(p.materialPayer||'Not set')}</span><span class="tile-actions"><button class="mini-btn" data-est-project="${p.id}">Estimate</button><button class="mini-btn" data-layout-project="${p.id}">Layout</button><button class="mini-btn" data-edit-project="${p.id}">Edit</button></span></div></article>`).join(''):`<div class="empty-state"><b>No projects match</b>Try another search, or start a new project.</div>`;
-    $$('.project-tile', $('#projectsList')).forEach((card,index)=>{const p=arr[index];const actions=$('.tile-actions',card);if(!p||!actions)return;const count=(p.photos?.before?.length||0)+(p.photos?.after?.length||0);actions.insertAdjacentHTML('beforeend',`<button class="mini-btn" data-project-photos="${p.id}">Photos (${count})</button><button class="mini-btn" data-project-schedule="${p.id}">Schedule</button>${p.estimates?.length?`<button class="mini-btn" data-saved-estimate="${p.id}">Latest estimate</button><button class="mini-btn" data-crew-project="${p.id}">Crew list</button>`:''}`);});
+    $$('.project-tile', $('#projectsList')).forEach((card,index)=>{const p=arr[index];const actions=$('.tile-actions',card);if(!p||!actions)return;const count=(p.photos?.before?.length||0)+(p.photos?.after?.length||0);actions.insertAdjacentHTML('beforeend',`<button class="mini-btn" data-project-photos="${p.id}">Photos (${count})</button><button class="mini-btn" data-project-schedule="${p.id}">Schedule</button>${p.estimates?.length?`<button class="mini-btn" data-saved-estimate="${p.id}">Latest estimate</button><button class="mini-btn" data-crew-project="${p.id}">Crew list</button>`:''}<button class="mini-btn danger-btn" data-delete-project="${esc(p.id)}">Delete project</button>`);if(p.estimates?.length)card.insertAdjacentHTML('beforeend',`<div class="saved-estimate-list" aria-label="Saved estimates">${p.estimates.map((e,i)=>`<div class="saved-estimate-row"><span><b>${esc(e.label||`Estimate ${i+1}`)}</b><small>${e.date?dateText(e.date):'Date not set'}</small></span><button type="button" class="mini-btn danger-btn" data-delete-estimate="${esc(p.id)}" data-estimate-id="${esc(e.id||'')}" data-estimate-index="${i}" aria-label="Delete ${esc(e.label||`estimate ${i+1}`)}">Delete estimate</button></div>`).join('')}</div>`);});
   }
   function renderPhotoDialog(){
     const p=project(activePhotoProjectId);if(!p){if($('#photosDialog').open)$('#photosDialog').close();activePhotoProjectId='';return;}
@@ -216,10 +216,12 @@
     const q=($('#contactSearch')?.value||'').toLowerCase();const f=$('#contactFilter')?.value||'all';
     const people=db.contacts.filter(c=>c.role!=='Partner'&&(f==='all'||c.role===f)&&`${c.name} ${c.company} ${c.town} ${c.email}`.toLowerCase().includes(q));
     $('#contactsList').innerHTML=people.length?people.map(c=>personCard(c)).join(''):`<div class="empty-state"><b>No matching contacts</b>Add a client or lead to start your relationship list.</div>`;
+    $$('.person-card', $('#contactsList')).forEach((card,index)=>$('.tile-actions',card)?.insertAdjacentHTML('beforeend',`<button type="button" class="mini-btn danger-btn" data-delete-contact="${esc(people[index].id)}">Delete ${esc(people[index].role.toLowerCase())}</button>`));
   }
   function renderPartners(){
     const partners=db.contacts.filter(c=>c.role==='Partner');
     $('#partnersList').innerHTML=partners.length?partners.map(c=>personCard(c,true)).join(''):`<div class="empty-state"><b>No partners yet</b>Save contractor, property-manager, or referral contacts here.</div>`;
+    $$('.person-card', $('#partnersList')).forEach((card,index)=>$('.tile-actions',card)?.insertAdjacentHTML('beforeend',`<button type="button" class="mini-btn danger-btn" data-delete-contact="${esc(partners[index].id)}">Delete partner</button>`));
   }
   function renderSchedule(){
     const from=$('#scheduleFrom')?.value||todayISO();const to=$('#scheduleTo')?.value||offsetDate(30);
@@ -306,7 +308,7 @@
     const p=project(selectedLayoutProject);if(!p){$('#layoutSummary').innerHTML='<div class="empty-state"><b>Add a project first</b>Then measure floors, stairs, walls, ceilings, or subfloor repair areas.</div>';$('#roomsList').innerHTML='';return;}
     p.rooms=p.rooms||[];const total=totalMeasuredArea(p);const bySurface=surfaceOptions().map(option=>({label:option.label,area:p.rooms.filter(r=>surfaceTypeOf(r)===option.value).reduce((sum,r)=>sum+measuredRoomArea(r),0)})).filter(item=>item.area>0);
     const areaCards=bySurface.map(item=>`<div class="layout-stat"><span>${esc(item.label.toUpperCase())} AREA</span><b>${item.area.toLocaleString()} sq ft</b></div>`).join('');
-    $('#layoutSummary').innerHTML=`<div class="layout-stat"><span>PROJECT</span><b>${esc(p.title)}</b></div><div class="layout-stat"><span>MEASURED AREAS</span><b>${p.rooms.length}</b></div><div class="layout-stat"><span>TOTAL MEASURED</span><b>${total.toLocaleString()} sq ft</b></div>${areaCards}<div class="layout-stat"><span>CLIENT / PARTNER</span><b>${esc(p.clientName||'Not linked')}</b></div>`;
+    $('#layoutSummary').innerHTML=`<div class="layout-stat"><span>PROJECT</span><b>${esc(p.title)}</b></div><div class="layout-stat"><span>MEASURED AREAS</span><b>${p.rooms.length}</b></div><div class="layout-stat"><span>TOTAL MEASURED</span><b>${total.toLocaleString()} sq ft</b></div>${areaCards}<div class="layout-stat"><span>CLIENT / PARTNER</span><b>${esc(p.clientName||'Not linked')}</b></div>${p.rooms.length?`<div class="layout-summary-actions"><button type="button" class="mini-btn danger-btn" data-delete-layouts="${esc(p.id)}">Delete all layouts</button></div>`:''}`;
     $('#roomsList').innerHTML=p.rooms.length?p.rooms.map((r,i)=>{
       const surface=surfaceTypeOf(r),area=measuredRoomArea(r),shape=r.shape==='l-shape'?'l-shape':'rectangle';let dims,caption,shapeName;
       if(surface==='stairs'){
@@ -322,7 +324,7 @@
         shapeName=surface==='ceiling'?'Ceiling plan':surface==='subfloor-repair'?`Subfloor repair · ${shape==='l-shape'?'L-shaped':'rectangular'}`:shape==='l-shape'?'L-shaped plan':'Rectangular plan';
       }
       const scopeTag=surface==='subfloor-repair'?'Subfloor repair':`${surfaceLabel(surface)} · ${r.floorType||p.floorType||'Flooring'}`;
-      return `<article class="room-card"><div class="room-head"><div><h3>${esc(r.name)}</h3><span class="room-shape-label">${esc(shapeName)}</span></div><span class="tag tag-blue">${esc(scopeTag)}</span></div><div class="room-plan">${roomPlanSvg(r,i)}<span class="room-plan-caption">${esc(caption)}</span></div><div class="room-data">${dims}<div><span>NET AREA</span><b>${area.toLocaleString()} sq ft</b></div></div>${r.notes?`<p class="fine-print">${esc(r.notes)}</p>`:''}<div class="room-foot"><span>${surface==='stairs'?'Area = treads + risers + landing.':'Measured surface area; the surface type stays separate from floor totals.'}</span><span class="room-actions"><button class="mini-btn" data-edit-room="${r.id}">Edit</button><button class="mini-btn danger-btn" data-delete-room="${r.id}">Remove</button></span></div></article>`;
+      return `<article class="room-card"><div class="room-head"><div><h3>${esc(r.name)}</h3><span class="room-shape-label">${esc(shapeName)}</span></div><span class="tag tag-blue">${esc(scopeTag)}</span></div><div class="room-plan">${roomPlanSvg(r,i)}<span class="room-plan-caption">${esc(caption)}</span></div><div class="room-data">${dims}<div><span>NET AREA</span><b>${area.toLocaleString()} sq ft</b></div></div>${r.notes?`<p class="fine-print">${esc(r.notes)}</p>`:''}<div class="room-foot"><span>${surface==='stairs'?'Area = treads + risers + landing.':'Measured surface area; the surface type stays separate from floor totals.'}</span><span class="room-actions"><button class="mini-btn" data-edit-room="${r.id}">Edit</button><button class="mini-btn danger-btn" data-delete-room="${esc(layoutRoomKey(r,i))}">Remove</button></span></div></article>`;
     }).join(''):`<div class="empty-state"><b>No work-area measurements yet</b>Add a floor, stairs, wall, ceiling, or subfloor repair area to the project.</div>`;
   }
   function renderMail(){
@@ -478,14 +480,52 @@
     }
     if(!['line','crew'].includes(kind)&&!save())return;$('#appDialog').close();renderAll();if(['line','crew'].includes(kind))renderEstimateResult();toast(kind==='email'?'Communication note saved.':kind==='line'?'Material line added.':kind==='crew'?'Crew supply updated. Save to project to keep it.':'Saved to this browser.');
   }
-  function deleteThing(kind,id,roomProjectId=''){
-    const labels={project:'project and its saved estimate/layout details',contact:'contact',event:'calendar event',room:'room measurement'};
-    if(!confirm(`Remove this ${labels[kind]}?`))return;
-    if(kind==='project')db.projects=db.projects.filter(x=>x.id!==id);
-    if(kind==='contact')db.contacts=db.contacts.filter(x=>x.id!==id);
+  function deleteThing(kind,id,contextId='',contextIndex=''){
+    const targetProject=kind==='estimate'?project(id):null;
+    const estimate=kind==='estimate'?targetProject?.estimates?.find((e,index)=>contextId?e.id===contextId:index===Number(contextIndex)):null;
+    if(kind==='estimate'&&!estimate)return;
+    const targetContact=kind==='contact'?contact(id):null;
+    const targetEvent=kind==='event'?db.events.find(e=>e.id===id):null;
+    const labels={project:'project',contact:targetContact?.role?.toLowerCase()||'contact',event:'schedule event',room:'layout',layout:'all layouts',estimate:'saved estimate'};
+    let message=`Delete this ${labels[kind]}?`;
+    if(kind==='project')message=`Delete “${project(id)?.title||'this project'}”, including its saved estimates, layouts, photos, and crew details? Linked schedule events will stay on the calendar but be unlinked from this project.`;
+    if(kind==='contact')message=`Delete ${targetContact?.name||'this contact'}? Any project links to this contact will be cleared; projects and schedule events will remain.`;
+    if(kind==='event')message=`Delete the schedule event “${targetEvent?.title||'this event'}”?`;
+    if(kind==='room')message=`Delete the layout “${estimateRoomForKey(project(contextId||selectedLayoutProject),id)?.name||'measurement'}”? Saved estimates will keep their own measured values.`;
+    if(kind==='layout')message=`Delete all layouts for “${project(id)?.title||'this project'}”? Saved estimates will keep their own measured values.`;
+    if(kind==='estimate')message=`Delete saved estimate “${estimate.label||'Estimate'}”? The project and its other estimates will remain.`;
+    const activeEstimateAffected=!!lastEstimate&&(kind==='project'?lastEstimate.projectId===id:kind==='estimate'?lastEstimate.projectId===id&&(estimate.id?lastEstimate.id===estimate.id:savedEstimateSnapshot!==null&&JSON.stringify(estimate)===savedEstimateSnapshot):false);
+    const activeEstimateDirty=activeEstimateAffected&&(savedEstimateSnapshot===null||JSON.stringify(lastEstimate)!==savedEstimateSnapshot||(homeDepotDraft.estimateId===lastEstimate.id&&homeDepotDraft.text.trim()));
+    if(activeEstimateDirty)message+=' Unsaved changes to the current estimate will also be discarded.';
+    if(!confirm(message))return;
+    if(kind==='project'){
+      db.projects=db.projects.filter(x=>x.id!==id);db.events.forEach(e=>{if(e.projectId===id)e.projectId='';});
+    }
+    if(kind==='contact'){
+      db.contacts=db.contacts.filter(x=>x.id!==id);
+      db.projects.forEach(p=>{if(p.clientId===id){p.clientId='';if(targetContact&&p.clientName===targetContact.name)p.clientName='';}if(p.partnerId===id){p.partnerId='';if(!p.clientId&&targetContact&&[targetContact.name,targetContact.company].includes(p.clientName))p.clientName='';}});
+    }
     if(kind==='event')db.events=db.events.filter(x=>x.id!==id);
-    if(kind==='room'){const p=project(roomProjectId||selectedLayoutProject);if(p){const removed=p.rooms.find(x=>x.id===id);p.rooms=(p.rooms||[]).filter(x=>x.id!==id);if(p.rooms.some(r=>surfaceTypeOf(r)==='floor'))p.area=projectFloorArea(p);else if(removed&&surfaceTypeOf(removed)==='floor')p.area=0;}}
-    if(!save())return;renderAll();toast('Removed.');
+    if(kind==='estimate')targetProject.estimates=targetProject.estimates.filter(e=>e!==estimate);
+    let layoutKeys=null,layoutProject=null;
+    if(kind==='room'||kind==='layout'){
+      const p=project(kind==='layout'?id:contextId||selectedLayoutProject);
+      if(!p)return;
+      p.rooms=p.rooms||[];const oldRooms=p.rooms;const removed=kind==='layout'?[...oldRooms]:oldRooms.filter((room,index)=>layoutRoomKey(room,index)===id);if(!removed.length)return;
+      const keys=new Map();const remaining=[];oldRooms.forEach((room,index)=>{const key=layoutRoomKey(room,index);if(removed.includes(room))keys.set(key,'');else{keys.set(key,layoutRoomKey(room,remaining.length));remaining.push(room);}});p.rooms=remaining;
+      if(p.rooms.some(r=>surfaceTypeOf(r)==='floor'))p.area=projectFloorArea(p);else if(removed.some(r=>surfaceTypeOf(r)==='floor'))p.area=0;
+      for(const saved of p.estimates||[])if(saved.roomId&&keys.has(saved.roomId))saved.roomId=keys.get(saved.roomId);
+      layoutKeys=keys;layoutProject=p;
+    }
+    if(!save())return;
+    if(layoutProject&&lastEstimate?.projectId===layoutProject.id){
+      if(lastEstimate.roomId&&layoutKeys.has(lastEstimate.roomId))lastEstimate.roomId=layoutKeys.get(lastEstimate.roomId);
+      if(savedEstimateSnapshot!==null){const prior=JSON.parse(savedEstimateSnapshot);const saved=(layoutProject.estimates||[]).find(e=>prior.id?e.id===prior.id:JSON.stringify({...e,roomId:prior.roomId})===savedEstimateSnapshot);if(saved)savedEstimateSnapshot=JSON.stringify(saved);}
+    }
+    if(kind==='project'&&activePhotoProjectId===id){$('#photosDialog').close();activePhotoProjectId='';}
+    if(activeEstimateAffected){clearEstimateResult();estimateFormDraft=false;homeDepotDraft={estimateId:'',text:''};}
+    if(kind==='layout'&&selectedLayoutProject===id)selectedLayoutProject='';
+    renderAll();toast('Deleted.');
   }
   function setSidebarOpen(open){const sidebar=$('#sidebar'),menu=$('#mobileMenu'),backdrop=$('#sidebarBackdrop');sidebar.classList.toggle('open',open);backdrop.hidden=!open;menu.setAttribute('aria-expanded',String(open));document.body.classList.toggle('nav-open',open);}
   function switchView(name){
@@ -655,12 +695,16 @@
     const nav=ev.target.closest('[data-view]');if(nav){switchView(nav.dataset.view);return;}
     const go=ev.target.closest('[data-go]');if(go){switchView(go.dataset.go);return;}
     const action=ev.target.closest('[data-action]');if(action){const a=action.dataset.action;if(a==='new-project')openDialog('project');if(a==='new-contact')openDialog('contact','',{role:action.dataset.role||'Lead'});if(a==='new-event')openDialog('event');if(a==='new-email')switchView('mail');if(a==='new-room')openDialog('room','',{projectId:selectedLayoutProject});return;}
+    const dp=ev.target.closest('[data-delete-project]');if(dp){deleteThing('project',dp.dataset.deleteProject);return;}
     const ep=ev.target.closest('[data-edit-project]');if(ep){openDialog('project',ep.dataset.editProject);return;}
+    const dc=ev.target.closest('[data-delete-contact]');if(dc){deleteThing('contact',dc.dataset.deleteContact);return;}
     const ec=ev.target.closest('[data-edit-contact]');if(ec){openDialog('contact',ec.dataset.editContact);return;}
     const ee=ev.target.closest('[data-edit-event]');if(ee){openDialog('event',ee.dataset.editEvent);return;}
     const de=ev.target.closest('[data-delete-event]');if(de){deleteThing('event',de.dataset.deleteEvent);return;}
     const editRoom=ev.target.closest('[data-edit-room]');if(editRoom){const p=project(selectedLayoutProject);const room=p?.rooms?.find(r=>r.id===editRoom.dataset.editRoom);if(room)openDialog('room',room.id,{projectId:selectedLayoutProject,id:room.id,record:room});return;}
     const er=ev.target.closest('[data-delete-room]');if(er){deleteThing('room',er.dataset.deleteRoom,selectedLayoutProject);return;}
+    const dl=ev.target.closest('[data-delete-layouts]');if(dl){deleteThing('layout',dl.dataset.deleteLayouts);return;}
+    const deEstimate=ev.target.closest('[data-delete-estimate]');if(deEstimate){deleteThing('estimate',deEstimate.dataset.deleteEstimate,deEstimate.dataset.estimateId,deEstimate.dataset.estimateIndex);return;}
     const est=ev.target.closest('[data-est-project]');if(est){goEstimate(est.dataset.estProject);return;}
     const savedEstimate=ev.target.closest('[data-saved-estimate]');if(savedEstimate){openSavedEstimate(savedEstimate.dataset.savedEstimate);return;}
     const crewProject=ev.target.closest('[data-crew-project]');if(crewProject){const p=project(crewProject.dataset.crewProject);if(p?.estimates?.length){openSavedEstimate(p.id);$('#internalSupplies')?.scrollIntoView({behavior:'smooth',block:'start'});}else{goEstimate(p?.id||'');toast('Build and save an estimate to create this job’s crew list.');}return;}

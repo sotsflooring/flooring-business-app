@@ -2,13 +2,13 @@
   "id": "./",
   "name": "Swords of the Spirit Flooring Office",
   "short_name": "SOTS Office",
-  "description": "Mobile-first company workspace for Swords of the Spirit Flooring.",
+  "description": "Phone-local workspace for Swords of the Spirit Flooring.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0b1026",
-  "theme_color": "#0b1026",
+  "background_color": "#123b68",
+  "theme_color": "#123b68",
   "icons": [
     {
       "src": "icons/icon-192.png",

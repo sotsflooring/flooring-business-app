@@ -1,36 +1,38 @@
-# Swords of the Spirit Flooring Company OS
+# Swords of the Spirit Flooring Company Workspace
 
-A mobile-first, installable web app for managing flooring leads, jobs, estimates, schedules, partners, business records, and customer follow-up in one workspace.
+A mobile-first, installable web app for running flooring leads, jobs, estimates, schedules, partners, and day-to-day business records.
 
 ## Open and install
 
-The hosted app is at <https://sotsflooring.github.io/flooring-business-app/>. Open it in a supported mobile browser and use that browser’s **Add to Home Screen** / **Install app** action to pin the PWA. The hosted PWA receives updates from GitHub Pages and its service worker; an existing browser-installed PWA does not need to be reinstalled. Let the page load online to receive the current app shell and assets.
+The hosted app is <https://sotsflooring.github.io/flooring-business-app/>. Open it in a supported mobile browser and use **Add to Home Screen** or **Install app**. The hosted PWA receives updates from GitHub Pages and its service worker, so a browser-installed PWA does not need to be reinstalled for routine web releases. Load the page online to receive the current app shell and assets.
 
-A separately built Android WebView APK contains bundled local copies of the app. GitHub Pages updates do not change that APK; distributing an updated APK requires a new build and installation.
+A separately built Android WebView APK is a different package. Updating the hosted website does not update that APK; a new APK requires a separate build and installation.
+
+## Where your records are saved
+
+This build saves its working workspace in the phone’s browser storage for the hosted app. There is no Google Drive sync or other cloud backup in this build. Data belongs to that browser profile on that device; clearing browser data or switching devices can remove access to it. Use **Backup / export** regularly and keep the downloaded JSON backup somewhere safe. The export includes workspace records and locally stored project photos; the imported backup replaces the current browser workspace.
+
+Photos are compressed and stored in the same browser-local workspace. Business paperwork records store document names, dates, and notes only; original document files are not uploaded or included as attachments by this build.
+
+## Email
+
+Gmail account integration and Gmail authorization are paused in this build. The message composer can open a draft in the phone’s email app, and communication notes can be saved in the local workspace. The app does not read Gmail or send email.
 
 ## Company workflows
 
-The workspace links projects with clients, leads, referral partners, schedules, measurements, estimates, materials, change approvals, closeout records, callback notes, invoices, payments, bookkeeping, documents, and role-based team tasks. The Company Assistant answers from workspace records and provides source-linked checklists for lead intake, surveys, estimates, pricing, readiness, installation/safety, bookkeeping, partner/crew basics, and closeout. Its playbooks are operational prompts, not legal, tax, licensing, safety, or HR determinations.
+Projects connect clients, leads, referral partners, schedules, measurements, estimates, materials, change approvals, closeout records, callback notes, invoices, payments, bookkeeping, paperwork metadata, and role-based team tasks. The Company Assistant answers from workspace records and provides operational checklists; it does not call an outside AI service, send messages, or change records on its own.
 
-The job-message intake keeps the original description, highlights possible tasks as unconfirmed candidates, and requires the owner to review the scope and confirm each candidate before it appears in preliminary labor planning. Measurements must remain explicit and distinct (area, linear length, piece count). It creates a Lead with customer identity and address blank; any amount is an editable, partial labor-planning subtotal, not an agreed quote or contract amount. Materials, taxes, unknown work, and unsupported labor remain excluded.
+The seeded sample projects, contacts, events, and communication note are removed by an idempotent migration. Genuine records remain. Mike Rutherford of Apex Restoration appears as a partner, and his referral is linked to the Grand Blanc carpet-and-tile lead. Its recorded scope is 48 sq ft of tile, 100 sq ft of carpet pad, about 3 ft of carpet seam at the basement doorway, and 12 tile cuts. The owner supplies the pad and carpet glue; one bag each of thinset and grout is already on site. The $244.40 amount is a preliminary labor-only subtotal—$194.40 for tile labor and $50 for pad labor—not a final quote or agreed price. It excludes seam labor, materials, taxes, minimums, and extras. Customer identity, contact, address, and payer remain blank.
+
+The job-message intake keeps the original description, highlights possible tasks as unconfirmed candidates, and requires the owner to review the scope and confirm each candidate before it appears in preliminary labor planning. Measurements remain distinct (area, linear length, piece count). It creates a Lead with customer identity and address blank; any amount is an editable, partial labor-planning subtotal, not an agreed quote or contract amount. Materials, taxes, unknown work, and unsupported labor remain excluded.
 
 ## Pricing benchmark
 
 The in-app installed-price benchmark combines current company material planning values with the company labor midpoint, then compares that base with the arithmetic mean of selected public installed-range midpoints. The displayed company planning benchmark is an equal-weight average of those two figures. It is a Swords of the Spirit Flooring planning composite—not a measured Michigan market average. Public references and product listing observations are linked in Pricing & materials. Sheet vinyl has no composite until a company labor value is entered. Use current, scope-matched local quotes before describing a local average; the app does not infer one from national listings or employee wages.
 
-## Google Drive sync
-
-Google Drive sync is optional. Local browser storage remains the active workspace; after connecting, successful saves are checked for sync while online and while the token is valid. If independent workspace versions are detected, the app pauses for an explicit choice and preserves snapshots rather than silently merging or deleting them. Export a private JSON backup periodically. Project and business records and attached project photos may be included in Drive snapshots; Gmail messages and OAuth tokens are excluded.
-
-## Gmail integration
-
-The Gmail panel targets `swordsofthespiritllc@gmail.com` and requests Google’s `gmail.modify` scope. It supports reading, future-only label organization, manual archive of new messages, draft creation, and a final review before sending. There are no Trash/delete controls or automatic sending. Business email drafts include (810) 525-6790 and <https://sotsflooring.github.io/>.
-
-Google OAuth consent is in **Testing** mode. The target account’s test-user allowlist status has not been verified, and the mailbox has not yet been accessed; the first connection can be blocked until the account is allowlisted. Gmail messages are not copied into Drive snapshots, and OAuth tokens remain in memory rather than being stored between page sessions.
-
 ## Data and security boundary
 
-The app stores its working records in this browser and can sync workspace snapshots to the owner-authorized Google Drive. The four-digit PIN is only a light browser-side front-door check; it is not strong authentication. Do not store payment-card or bank credentials, sensitive personal facts, or confidential HR/payroll files here. Use a restricted HR/payroll system for personnel records. Review who can access the browser, account, and workspace before adding customer information or photos.
+The four-digit PIN is a light browser-side front-door check, not strong authentication. Avoid storing payment-card or bank credentials, sensitive personal facts, or confidential HR/payroll files here. Use a restricted HR/payroll system for personnel records. Review who can access the phone, browser profile, exported backups, and workspace before adding customer information or photos.
 
 ## Checks
 

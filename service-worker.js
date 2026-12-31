@@ -1,29 +1,20 @@
 'use strict';
 
-const CACHE_NAME = 'sots-flooring-company-os-v6';
+const CACHE_NAME = 'sots-flooring-company-os-v7';
 const APP_SHELL = [
-  './',
-  './index.html',
-  './styles.css',
-  './ui-overhaul.css?v=sots-mobile-20261231-v3',
-  './access-gate.js',
+  './', './index.html', './styles.css?v=company-os-20261231-v2',
+  './ui-overhaul.css?v=sots-contractor-20261231-v1', './access-gate.js',
   './pricing-data.js?v=company-os-20261231-v2',
-  './drive-config.js',
-  './drive-sync.js',
   './job-message.js?v=office-job-message-20261230-v3',
-  './gmail-integration.js?v=sots-gmail-20261231-v4',
-  './business-migrations.js',
-  './business-systems.js?v=company-os-20261231-v3',
+  './business-migrations.js?v=sots-local-migrations-20261231-v1',
+  './business-systems.js?v=company-os-20261231-v4',
   './company-assistant.js?v=company-os-20261231-v3',
-  './app.js?v=company-os-20261231-v4',
-  './logo.webp',
-  './manifest.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png'
+  './app.js?v=company-os-20261231-v5', './logo.webp', './manifest.webmanifest',
+  './icons/icon-192.png', './icons/icon-512.png'
 ];
 const STATIC_PATHS = [
   '/index.html', '/styles.css', '/ui-overhaul.css', '/access-gate.js', '/pricing-data.js',
-  '/drive-config.js', '/drive-sync.js', '/job-message.js', '/gmail-integration.js', '/business-migrations.js', '/business-systems.js',
+  '/job-message.js', '/business-migrations.js', '/business-systems.js',
   '/company-assistant.js', '/app.js', '/logo.webp', '/manifest.webmanifest',
   '/icons/icon-192.png', '/icons/icon-512.png'
 ];

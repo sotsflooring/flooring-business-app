@@ -156,37 +156,10 @@
       const project = doc.projectId ? `<button type="button" class="inline-project-link" data-edit-project="${esc(doc.projectId)}">${esc(projectLabel(db, doc.projectId))}</button>` : 'Business-wide';
       const contact = doc.contactId ? contactLabel(db, doc.contactId) : '';
       const due = doc.expiresOn ? `<span class="document-expiry ${doc.expiresOn < ctx.todayISO() ? 'overdue' : ''}">${doc.expiresOn < ctx.todayISO() ? 'Expired' : 'Renew by'} ${esc(dateLabel(doc.expiresOn, ctx))}</span>` : '';
-      const fileLink = doc.driveFileId ? `<a class="mini-btn" href="https://drive.google.com/open?id=${encodeURIComponent(doc.driveFileId)}" target="_blank" rel="noopener">Open in Drive ↗</a>` : '<span class="tag tag-gold">No file attached</span>';
-      const previous = (doc.previousFileIds || []).map((id, index) => `<a class="document-previous-link" href="https://drive.google.com/open?id=${encodeURIComponent(id)}" target="_blank" rel="noopener">Previous copy ${index + 1} ↗</a>`).join(' ');
-      return `<article class="business-record-row paperwork-record"><div class="business-record-main"><div class="business-record-top"><b>${esc(doc.title || 'Business document')}</b><span class="tag tag-blue">${esc(docKinds[doc.category] || 'Document')}</span></div><small>${project} ${contact ? ` · ${esc(contact)}` : ''} · Dated ${esc(dateLabel(doc.date, ctx))}</small><small>${doc.fileName ? `${esc(doc.fileName)} · ` : ''}${due}${doc.notes ? ` · ${esc(doc.notes)}` : ''}${previous ? ` · ${previous}` : ''}</small></div><div class="paperwork-actions">${fileLink}<button type="button" class="mini-btn" data-upload-document="${esc(doc.id)}">${doc.driveFileId ? 'Upload revision' : 'Attach file'}</button></div></article>`;
+      const attachment = doc.fileName ? `Earlier attachment reference · ${esc(doc.fileName)} · not synced in this build` : 'No file stored in the phone-local workspace';
+      return `<article class="business-record-row paperwork-record"><div class="business-record-main"><div class="business-record-top"><b>${esc(doc.title || 'Business document')}</b><span class="tag tag-blue">${esc(docKinds[doc.category] || 'Document')}</span></div><small>${project} ${contact ? ` · ${esc(contact)}` : ''} · Dated ${esc(dateLabel(doc.date, ctx))}</small><small>${attachment}${due ? ` · ${due}` : ''}${doc.notes ? ` · ${esc(doc.notes)}` : ''}${(doc.previousFileIds || []).length ? ` · ${doc.previousFileIds.length} earlier file reference(s) retained` : ''}</small></div><span class="tag tag-gold">Local record only</span></article>`;
     }).join('') : '<div class="empty-inline">No paperwork records yet. Add an agreement, insurance certificate, permit, receipt, warranty, or other business document.</div>';
   }
-  async function uploadForRecord(documentId, file, ctx) {
-    const record = rows(ctx.db, 'documents').find(item => item.id === documentId);
-    if (!record || !file) return;
-    if (file.size > 20 * 1024 * 1024) { ctx.toast('Choose a document no larger than 20 MB.'); return; }
-    if (!ctx.isBusinessDriveReady?.()) { ctx.toast('Connect Google Drive before attaching a document file. The document record remains saved without a file.'); return; }
-    if (!ctx.uploadBusinessDocument) { ctx.toast('Drive file upload is not available here. The document record remains saved.'); return; }
-    try {
-      const uploaded = await ctx.uploadBusinessDocument(file, record);
-      if (!uploaded?.id) throw new Error('Drive did not return a file ID. The document record remains saved.');
-      const latest = rows(ctx.db, 'documents').find(item => item.id === documentId);
-      if (!latest) return;
-      latest.previousFileIds = Array.isArray(latest.previousFileIds) ? latest.previousFileIds : [];
-      if (latest.driveFileId && latest.driveFileId !== uploaded.id) latest.previousFileIds.push(latest.driveFileId);
-      latest.driveFileId = uploaded.id;
-      latest.fileName = String(file.name || 'Business document').slice(0, 180);
-      latest.mimeType = file.type || 'application/octet-stream';
-      latest.size = file.size;
-      latest.updatedAt = new Date().toISOString();
-      if (!ctx.save()) return;
-      ctx.renderAll();
-      ctx.toast('Document uploaded to its app-owned Google Drive folder. Prior copies remain there.');
-    } catch (error) {
-      ctx.toast(error?.message || 'The document could not be uploaded. Its record remains saved so you can retry.');
-    }
-  }
-
   function uniqueLeadRecords(db) {
     const projects = rows(db, 'projects').filter(item => item.status === 'Lead');
     const linkedContactIds = new Set(projects.map(item => item.clientId || item.leadContactId || item.contactId).filter(Boolean));
@@ -323,17 +296,14 @@
     if (!ctx.save()) return;
     form.reset(); form.elements.date.value = ctx.todayISO(); form.elements.method.value = 'Cash'; ctx.renderAll(); ctx.toast('Payment recorded in the project and bookkeeping totals.');
   }
-  async function recordDocument(event, ctx) {
+  function recordDocument(event, ctx) {
     event.preventDefault();
     const form = event.target, data = new FormData(form), title = String(data.get('title') || '').trim(), category = String(data.get('category') || 'other'), date = String(data.get('date') || '');
     if (!title || !docKinds[category] || !date) { ctx.toast('Enter a document name, type, and date.'); return; }
-    const file = $('#paperworkFile')?.files?.[0] || null;
-    if (file && !ctx.isBusinessDriveReady?.()) { ctx.toast('Connect Google Drive before saving a document with a file attached. No record or file was saved.'); return; }
-    const record = { id: ctx.uid(), title, category, date, expiresOn: String(data.get('expiresOn') || ''), projectId: String(data.get('projectId') || ''), contactId: String(data.get('contactId') || ''), notes: String(data.get('notes') || '').trim(), fileName: '', mimeType: '', size: 0, driveFileId: '', previousFileIds: [], createdAt: new Date().toISOString() };
+    const record = { id: ctx.uid(), title, category, date, expiresOn: String(data.get('expiresOn') || ''), projectId: String(data.get('projectId') || ''), contactId: String(data.get('contactId') || ''), notes: String(data.get('notes') || '').trim(), createdAt: new Date().toISOString() };
     ctx.db.documents.unshift(record);
     if (!ctx.save()) return;
-    form.reset(); form.elements.date.value = ctx.todayISO(); ctx.renderAll(); ctx.toast('Document record saved.');
-    if (file) await uploadForRecord(record.id, file, ctx);
+    form.reset(); form.elements.date.value = ctx.todayISO(); ctx.renderAll(); ctx.toast('Document record saved on this device. Keep the original file in your phone’s files or include it in your own backup.');
   }
   function recordGrowthTask(event, ctx) {
     event.preventDefault();
@@ -379,12 +349,9 @@
     if (taskButton) { const task = rows(ctx.db, 'growthTasks').find(item => item.id === taskButton.dataset.growthToggle); if (task?.status === 'pending') { task.status = 'done'; task.completedAt = new Date().toISOString(); if (ctx.save()) { ctx.renderAll(); ctx.toast('Growth action marked done.'); } } return true; }
     const reminderButton = event.target.closest('[data-prepare-reminder]');
     if (reminderButton) { prepareReminder(reminderButton.dataset.prepareReminder, reminderButton.dataset.reminderKind, ctx); return true; }
-    const uploadButton = event.target.closest('[data-upload-document]');
-    if (uploadButton) { activeDocumentUploadId = uploadButton.dataset.uploadDocument; $('#paperworkFileInput').click(); return true; }
     if (event.target.id === 'exportBookkeepingCsv') { exportBookkeepingCsv(ctx.db, ctx); return true; }
     return false;
   }
-  let activeDocumentUploadId = '';
   function handleSubmit(event, ctx) {
     const id = event.target?.id;
     if (id === 'bookkeepingForm') recordManualEntry(event, ctx);
@@ -400,11 +367,6 @@
     if (event.target.id === 'bookkeepingType') updateCategories(event.target.value);
     else if (event.target.id === 'bookkeepingYear') renderBookkeeping(ctx.db, ctx);
     else if (event.target.id === 'paymentProject') updatePaymentInvoiceOptions(ctx.db, event.target.value);
-    else if (event.target.id === 'paperworkFileInput') {
-      const file = event.target.files?.[0], id = activeDocumentUploadId;
-      activeDocumentUploadId = ''; event.target.value = '';
-      if (file && id) uploadForRecord(id, file, ctx);
-    }
   }
   function handleTabClick(event) {
     const button = event.target.closest('[data-office-tab]');

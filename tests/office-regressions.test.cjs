@@ -6,7 +6,6 @@ const path = require('node:path');
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const styles = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
-const driveSync = fs.readFileSync(path.join(__dirname, '..', 'drive-sync.js'), 'utf8');
 const business = fs.readFileSync(path.join(__dirname, '..', 'business-systems.js'), 'utf8');
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.webmanifest'), 'utf8'));
 const serviceWorker = fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8');
@@ -48,16 +47,17 @@ test('linked project context is shown in partners and linked schedule events wit
   assert.match(app, /events\.push\(\{\.\.\.obj,id:uid\(\),status:'Planned'\}\)/);
 });
 
-test('modified app script is cache-busted', () => {
-  assert.match(html, /app\.js\?v=company-os-20261231-v4/);
-  assert.match(html, /styles\.css\?v=company-os-20261231-v1/);
-  assert.match(html, /drive-sync\.js\?v=office-business-paperwork-20261230-v3/);
+test('local-only app scripts and static assets are cache-busted', () => {
+  assert.match(html, /app\.js\?v=company-os-20261231-v5/);
+  assert.match(html, /styles\.css\?v=company-os-20261231-v2/);
+  assert.match(html, /ui-overhaul\.css\?v=sots-contractor-20261231-v1/);
+  assert.match(html, /business-migrations\.js\?v=sots-local-migrations-20261231-v1/);
   assert.match(html, /pricing-data\.js\?v=company-os-20261231-v2/);
-  assert.match(html, /gmail-integration\.js\?v=sots-gmail-20261231-v4/);
-  assert.match(html, /business-systems\.js\?v=company-os-20261231-v3/);
+  assert.match(html, /business-systems\.js\?v=company-os-20261231-v4/);
   assert.match(html, /company-assistant\.js\?v=company-os-20261231-v3/);
   assert.match(html, /job-message\.js\?v=office-job-message-20261230-v3/);
-  assert.match(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8'), /sots-flooring-company-os-v6/);
+  assert.match(serviceWorker, /sots-flooring-company-os-v7/);
+  assert.doesNotMatch(html, /drive-sync\.js|gmail-integration\.js|drive-config\.js/);
 });
 
 test('Company Assistant can route directly to Team & HR without being intercepted as an office tab click', () => {
@@ -89,7 +89,10 @@ test('five business-system panels are integrated in the SPA and old schedule/mai
     assert.match(html, new RegExp(`data-office-panel="${tab}"`));
   }
   assert.match(app, /if\(name==='schedule'\|\|name==='mail'\)\{name='office';window\.SotsBusinessSystems\?\.setTab\('workflow'\);\}/);
-  assert.match(app, /ensureBusinessArrays\(structuredClone\(incoming\)\)/, 'Drive restores receive empty arrays for legacy records');
+  const importBlock = app.slice(app.indexOf('function importBackup'), app.indexOf('function resetPrices'));
+  assert.match(importBlock, /ensureBusinessArrays\(next\)/, 'Imported backups receive empty arrays for legacy records');
+  assert.match(importBlock, /removeSampleData\(db\)/, 'Imported backups have seeded samples removed');
+  assert.match(importBlock, /applyMikeGrandBlancLead\(db\)/, 'Imported backups restore the Mike referral link');
   assert.match(app, /db=ensureBusinessArrays\(incoming\)/, 'cross-tab updates receive empty arrays for legacy records');
 });
 
@@ -121,11 +124,11 @@ test('delete controls cover every requested record type and preserve cross-page 
   assert.match(app, /Delete saved estimate/);
 });
 
-test('Drive sync automatically checks successful saves and restores authorization silently', () => {
-  assert.match(app, /lastPersistedSnapshot=snapshot;scheduleDrivePoll\(250\);return true/);
-  assert.match(app, /requestGoogleToken\('none'\)/);
-  assert.match(app, /ensureGoogleScript\(\)\.then\(\(\)=>\{if\(savedDriveState\.accountId\)runDriveSync\(\);\}\)/);
-  assert.match(app, /savedDriveState\.accountId&&document\.visibilityState==='visible'.*runDriveSync\(\)/);
+test('workspace saves stay in local browser storage with cross-tab conflict detection', () => {
+  assert.match(app, /localStorage\.setItem\(STORE_KEY,snapshot\)/);
+  assert.match(app, /Another tab saved first/);
+  assert.match(app, /window\.addEventListener\('storage'/);
+  assert.doesNotMatch(app, /scheduleDrivePoll|runDriveSync|requestGoogleToken|SotsDriveSync/);
 });
 
 
@@ -150,10 +153,13 @@ test('partner referral scorecard tracks qualified weekly leads and collected lab
   assert.match(html, /one qualified lead each week/);
 });
 
-test('Drive folders and project-stage attachment sync are app scoped', () => {
-  assert.match(app, /syncProjectAttachments\(db\)/);
-  assert.match(app, /organizeSnapshots\(\)/);
-  assert.match(html, /drive-sync\.js\?v=office-business-paperwork-20261230-v3/);
+test('business paperwork stores local record details without upload controls or cloud sync', () => {
+  assert.match(html, /Document details stay in this phone’s browser profile/);
+  assert.match(html, /Keep original files in your phone’s files/);
+  assert.doesNotMatch(html, /paperworkFile|drive-sync\.js|drive-config\.js/);
+  assert.match(business, /No file stored in the phone-local workspace/);
+  assert.match(business, /Local record only/);
+  assert.doesNotMatch(business, /driveFileId|Google Drive|fetch\s*\(/i);
 });
 
 
@@ -171,7 +177,7 @@ test('warranty callback records and issue photos are attached to existing projec
   assert.match(app, /data-warranty-photo/);
   assert.match(app, /photo\.warrantyId=warrantyId/);
   assert.match(app, /key:'callback',label:'Warranty \/ callback'/);
-  assert.match(driveSync, /callback:'07 - Warranty & callback'/);
+  assert.doesNotMatch(app, /driveFileId|syncProjectAttachments|organizeSnapshots/);
 });
 
 test('Overview collections snapshot shows deposits, payments, due dates, balances, and margins', () => {

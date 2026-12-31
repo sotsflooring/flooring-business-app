@@ -3,17 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1026">
+  <meta name="theme-color" content="#123b68">
   <meta name="robots" content="noindex,nofollow">
   <title>Swords of the Spirit Flooring | Office</title>
-  <meta name="description" content="The connected Swords of the Spirit Flooring company workspace.">
+  <meta name="description" content="The phone-local Swords of the Spirit Flooring company workspace.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="logo.webp" type="image/webp">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=company-os-20261231-v1">
-  <link rel="stylesheet" href="ui-overhaul.css?v=sots-mobile-20261231-v3">
+  <link rel="stylesheet" href="styles.css?v=company-os-20261231-v2">
+  <link rel="stylesheet" href="ui-overhaul.css?v=sots-contractor-20261231-v1">
 </head>
 <body class="pin-locked">
   <section id="pinGate" class="pin-gate" aria-labelledby="pinTitle" aria-describedby="pinHint">
@@ -48,11 +45,8 @@
         <button class="nav-item" data-view="pricing"><span class="nav-ico">▥</span>Pricing & materials</button>
       </nav>
       <div class="sidebar-bottom">
-        <div class="storage-note drive-storage-note"><span class="green-dot" id="driveDot"></span><span><b id="driveStatusTitle">Local workspace</b><small id="driveStatus" role="status" aria-live="polite">Saved in this browser · Google Drive not connected</small></span></div>
-        <button id="driveConnect" class="side-utility drive-connect" type="button">Connect Google Drive</button>
-        <button id="driveSyncNow" class="side-utility" type="button" hidden>Sync now</button>
-        <button id="driveResolve" class="side-utility" type="button" hidden>Resolve sync conflict</button>
-        <button id="driveDisconnect" class="side-utility" type="button" hidden>Disconnect Google Drive</button>
+        <div class="storage-note local-storage-note"><span class="local-storage-icon">PHONE</span><span><b>Saved on this phone</b><small>Browser profile only · no cloud sync</small></span></div>
+        <p class="storage-explainer">This phone’s browser stores your workspace. Export a backup before clearing browser data or changing devices.</p>
         <button id="exportBtn" class="side-utility">⇩ &nbsp; Backup / export</button>
         <label class="side-utility import-label" for="importFile">⇧ &nbsp; Import backup</label><input id="importFile" type="file" accept="application/json,.json" hidden>
       </div>
@@ -64,11 +58,9 @@
         <div class="crumb"><span>SOTS COMPANY OS</span><b>/</b><strong id="pageCrumb">Command center</strong></div>
         <div class="top-actions"><span class="today-chip" id="todayLabel"></span><button class="btn btn-gold btn-small" data-action="new-project">＋ New project</button></div>
       </header>
-      <div class="content-wrap">
-        <div class="demo-banner" id="demoBanner"><span class="demo-icon">i</span><div><b>Sample workspace</b><span>Replace the example records with yours. Data is stored only in this browser.</span></div><button id="clearDemo" class="text-btn">Start empty</button></div>
-
         <section class="view active" id="view-overview">
-          <div class="page-heading"><div><p class="eyebrow">SWORDS OF THE SPIRIT FLOORING · LINDEN, MICHIGAN</p><h1>Company command center</h1><p class="subhead">Jobs, customers, money, schedule, team workflows, and next actions—one connected workspace.</p></div><button class="btn btn-outline" data-view="assistant">✦ Ask the company assistant</button></div>
+          <div class="page-heading"><div><p class="eyebrow">SWORDS OF THE SPIRIT FLOORING · LINDEN, MICHIGAN</p><h1>Company command center</h1><p class="subhead">A hard-working home base for jobs, leads, money, schedule, and the next move.</p></div><button class="btn btn-outline" data-view="assistant">✦ Ask the company assistant</button></div>
+          <section id="mikePartnerSpotlight" class="mike-spotlight" aria-label="Mike Rutherford partner referral"></section>
           <div class="metric-grid" id="overviewMetrics"></div>
           <section class="card collections-card"><div class="card-head"><div><p class="eyebrow">COLLECTIONS & JOB MARGIN</p><h2>Open balances and cash received</h2></div><button class="text-btn" data-go="projects">Open projects ↗</button></div><div id="collectionsSnapshot"></div></section>
           <section class="card action-queue-card"><div class="card-head"><div><p class="eyebrow">NEXT ACTIONS</p><h2>Leads & jobs to move forward</h2></div><span class="action-queue-count" id="actionQueueCount">0 overdue · 0 need a date</span></div><div id="actionQueue" class="action-queue"></div></section>
@@ -195,20 +187,19 @@
           </section>
 
           <section class="office-panel" role="tabpanel" data-office-panel="paperwork" aria-label="Business paperwork">
-            <div class="office-panel-heading"><p class="eyebrow">AGREEMENTS · RECEIPTS · COVERAGE</p><h2>Business paperwork</h2><p>Keep document details connected to a project or contact. Optional files upload only to this app’s own Google Drive folders when Drive is connected.</p></div>
-            <div class="business-callout"><b>Records stay in this browser profile and the connected Drive account.</b><span>Business details sync with the workspace; uploaded files stay in Drive. The PIN is a convenience screen, not strong access control.</span></div>
+            <div class="office-panel-heading"><p class="eyebrow">AGREEMENTS · RECEIPTS · COVERAGE</p><h2>Business paperwork</h2><p>Keep document details connected to a project or contact. Document details stay in this phone’s browser profile; this build does not upload files.</p></div>
+            <div class="business-callout"><b>Paperwork details are saved on this phone.</b><span>The document register stores names, dates, and notes in this browser profile. Keep original files in your phone’s files or export them separately. The PIN is a convenience screen, not strong access control.</span></div>
             <div class="business-two-col">
               <form id="paperworkForm" class="card business-form"><div class="card-head"><div><p class="eyebrow">DOCUMENT REGISTER</p><h2>Add paperwork</h2></div></div>
                 <label>Document name<input name="title" maxlength="180" placeholder="Customer agreement, permit, receipt…" required></label>
                 <div class="form-row"><label>Type<select name="category"><option value="agreement">Customer agreement</option><option value="subcontractor">Subcontractor form</option><option value="insurance">Insurance / certificate</option><option value="permit">Permit / inspection</option><option value="receipt">Receipt</option><option value="warranty">Warranty document</option><option value="tax">Tax / bookkeeping record</option><option value="other">Other business document</option></select></label><label>Document date<input name="date" type="date" required></label></div>
                 <div class="form-row"><label>Related project<select id="paperworkProject" name="projectId"></select></label><label>Related contact<select id="paperworkContact" name="contactId"></select></label></div>
-                <div class="form-row"><label>Expiration / renewal date<input name="expiresOn" type="date"></label><label>Attach file (optional)<input id="paperworkFile" name="file" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp"></label></div>
+                <label>Expiration / renewal date<input name="expiresOn" type="date"></label>
                 <label>Notes<textarea name="notes" rows="2" placeholder="What this document covers or what to renew"></textarea></label>
                 <button class="btn btn-gold full-btn" type="submit">Save document record</button>
               </form>
               <section class="card"><div class="card-head"><div><p class="eyebrow">TRACKED DOCUMENTS</p><h2>Paperwork register</h2></div><span id="documentCount" class="tag tag-blue">0 records</span></div><div id="paperworkList" class="business-record-list"></div></section>
             </div>
-            <input id="paperworkFileInput" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp" hidden>
           </section>
 
           <section class="office-panel" role="tabpanel" data-office-panel="growth" aria-label="Lead generation">
@@ -235,17 +226,7 @@
           <section class="office-panel" role="tabpanel" data-office-panel="workflow" aria-label="Calendar and communications">
             <div class="office-panel-heading"><p class="eyebrow">ONE VIEW FOR THE NEXT VISIT & THE FOLLOW-UP</p><h2>Calendar & communications</h2><p>Schedule events linked to projects, prepare messages, and keep notes in one place. Calendar events remain in this office workspace.</p></div>
             <section class="card workflow-calendar-card"><div class="card-head"><div><p class="eyebrow">MEASURES · INSTALLS · FOLLOW-UPS</p><h2>Schedule</h2></div><button class="btn btn-gold btn-small" data-action="new-event">＋ Add event</button></div><div class="schedule-toolbar"><label>Show events from <input id="scheduleFrom" type="date"></label><label>through <input id="scheduleTo" type="date"></label><button id="resetScheduleDates" class="btn btn-outline btn-small">Next 30 days</button></div><div id="scheduleList" class="schedule-board"></div></section>
-            <div class="mail-layout"><div class="card compose-card"><div class="card-head"><div><p class="eyebrow">MANUAL COMPOSE</p><h2>Write a message</h2></div><button class="btn btn-outline btn-small" data-action="new-email">＋ Clear draft</button></div><label>To<select id="mailContact"></select></label><label>Template<select id="mailTemplate"><option value="custom">Write from scratch</option><option value="measure">Free measure follow-up</option><option value="estimate">Estimate follow-up</option><option value="partner">Partner check-in</option><option value="schedule">Schedule confirmation</option></select></label><label>Subject<input id="mailSubject" placeholder="Subject"></label><label>Message<textarea id="mailBody" rows="7" placeholder="Write a clear, friendly note…"></textarea></label><div class="form-row"><button id="openMailApp" class="btn btn-gold">Open email app ↗</button><button id="saveEmailNote" class="btn btn-outline">Save as note</button></div><p class="fine-print">Opens a draft on this device; sending still happens in your email app.</p></div><div class="card mail-log-card"><div class="card-head"><div><p class="eyebrow">RECENT NOTES</p><h2>Communication log</h2></div></div><div id="mailLog" class="mail-log"></div></div></div>
-            <section class="card gmail-panel" aria-labelledby="gmailTitle">
-              <div class="card-head"><div><p class="eyebrow">CONNECTED COMPANY INBOX</p><h2 id="gmailTitle">Gmail · swordsofthespiritllc@gmail.com</h2><p>Read messages, apply future-only labels, archive new mail manually, create drafts, and send only after reviewing the exact message.</p></div></div>
-              <div class="gmail-account-bar"><div><b id="gmailAccountLabel">Not connected</b><small>Only the requested company Gmail account is accepted.</small></div><div class="gmail-compose-actions"><button type="button" id="gmailConnect" class="btn btn-gold" data-gmail-action="connect">Connect Gmail</button><button type="button" id="gmailCheckNow" class="btn btn-outline" data-gmail-action="refresh" hidden>Refresh inbox</button><button type="button" id="gmailDisconnect" class="btn btn-outline" data-gmail-action="disconnect" hidden>Disconnect</button></div></div>
-              <p id="gmailStatus" class="gmail-status" role="status" aria-live="polite">Gmail is not connected. No mailbox contents have been loaded into this page.</p>
-              <div class="gmail-security-note"><b>Gmail consent is in Testing mode.</b> The company account must be allowed as an OAuth test user before Gmail access works; broader public use may require Google verification. Existing mail is viewable; automatic labeling applies only to future messages. This app contains no Trash or delete feature. The Google <code>gmail.modify</code> permission is restricted and technically allows more than the app’s controls; review <a href="https://developers.google.com/workspace/gmail/api/auth/scopes" target="_blank" rel="noopener">Google’s scope description ↗</a>. Gmail contents stay in this tab and are not included in workspace or Drive snapshots.
-              </div>
-              <label class="gmail-auto-label-row"><input type="checkbox" id="gmailAutoLabelFuture" checked><span>Automatically label messages received after connecting while this app is open</span></label>
-              <div class="gmail-layout"><section class="card gmail-inbox-card"><div class="card-head"><div><p class="eyebrow">INBOX</p><h3>Recent messages</h3></div></div><div id="gmailInboxList" class="gmail-message-list"></div></section><section class="card gmail-reader-card"><div class="card-head"><div><p class="eyebrow">MESSAGE</p><h3>Read selected message</h3></div></div><div id="gmailMessageReader" class="gmail-message-reader"><div class="empty-inline">Connect the company Gmail account to read messages.</div></div></section></div>
-              <form class="card gmail-compose-card" onsubmit="return false"><div class="card-head"><div><p class="eyebrow">DRAFT OR SEND</p><h3>Compose in Gmail</h3></div></div><div class="gmail-compose-grid"><label>To<input id="gmailTo" type="email" autocomplete="email" placeholder="recipient@example.com" required></label><label>Subject<input id="gmailSubject" maxlength="180" placeholder="Subject" required></label><label class="gmail-body-field">Message<textarea id="gmailBody" rows="6" maxlength="20000" placeholder="Write a message for review…" required></textarea></label></div><div class="gmail-compose-actions"><button type="button" class="btn btn-outline" data-gmail-action="save-draft">Save Gmail draft</button><button type="button" class="btn btn-gold" data-gmail-action="send-review">Review before sending</button></div><p class="gmail-source-note">No message is sent automatically. Review the recipient, subject, and full body in the confirmation window before choosing Send.</p></form>
-            </section>
+            <div class="mail-layout"><div class="card compose-card"><div class="card-head"><div><p class="eyebrow">MANUAL COMPOSE</p><h2>Write a message</h2></div><button class="btn btn-outline btn-small" data-action="new-email">＋ Clear draft</button></div><label>To<select id="mailContact"></select></label><label>Template<select id="mailTemplate"><option value="custom">Write from scratch</option><option value="measure">Free measure follow-up</option><option value="estimate">Estimate follow-up</option><option value="partner">Partner check-in</option><option value="schedule">Schedule confirmation</option></select></label><label>Subject<input id="mailSubject" placeholder="Subject"></label><label>Message<textarea id="mailBody" rows="7" placeholder="Write a clear, friendly note…"></textarea></label><div class="form-row"><button id="openMailApp" class="btn btn-gold">Open email app ↗</button><button id="saveEmailNote" class="btn btn-outline">Save as note</button></div><p class="fine-print">Gmail inbox integration is paused. Open email app creates a draft on this device; the app does not send it.</p></div><div class="card mail-log-card"><div class="card-head"><div><p class="eyebrow">RECENT NOTES</p><h2>Communication log</h2></div></div><div id="mailLog" class="mail-log"></div></div></div>
           </section>
         </section>
         <section class="view" id="view-assistant">
@@ -260,20 +241,13 @@
   <div class="toast" id="toast" role="status"></div>
   <div id="invoicePrintContent" class="invoice-print-content" aria-hidden="true"></div>
   <dialog id="appDialog" class="app-dialog"><form id="dialogForm" method="dialog"><div class="dialog-head"><div><p class="eyebrow" id="dialogEyebrow">WORKSPACE</p><h2 id="dialogTitle">Add new</h2></div><button type="button" class="close-dialog" id="closeDialog" aria-label="Close">×</button></div><div id="dialogFields" class="dialog-fields"></div><div class="dialog-actions"><button type="button" class="btn btn-outline" id="cancelDialog">Cancel</button><button type="submit" class="btn btn-gold" id="saveDialog">Save</button></div></form></dialog>
-  <dialog id="photosDialog" class="photo-dialog" aria-labelledby="photoDialogTitle"><div class="photo-dialog-head"><div><p class="eyebrow">PROJECT PHOTO LOG</p><h2 id="photoDialogTitle">Project photos</h2><p>Keep a visual record of the work from start to finish.</p></div><button type="button" class="close-dialog" id="closePhotosDialog" aria-label="Close project photos">×</button></div><p class="photo-storage-note">Up to four photos per work stage or callback issue. Checklist updates, notes, and project photos share one job timeline and sync with your workspace.</p><div id="projectPhotoGallery" class="project-photo-gallery"></div><div class="photo-dialog-foot"><span>Project records and attachments sync automatically to their app folders in Google Drive when connected.</span><button type="button" class="btn btn-gold btn-small" id="closePhotosDone">Done</button></div></dialog>
-  <dialog id="driveChoiceDialog" class="app-dialog" aria-labelledby="driveChoiceTitle"><form method="dialog"><div class="dialog-head"><div><p class="eyebrow">GOOGLE DRIVE SYNC</p><h2 id="driveChoiceTitle">Choose a workspace</h2></div><button type="button" class="close-dialog" data-close-drive-dialog aria-label="Close">×</button></div><div class="dialog-fields"><p>This browser and Google Drive contain different workspace data, such as records, pricing, or settings. Neither copy has been changed. Choose which data should become active; the other copy will remain in Drive history.</p><div class="drive-choice-buttons"><button class="btn btn-outline" type="button" data-drive-choice="local">Keep this device’s workspace</button><button class="btn btn-gold" type="button" data-drive-choice="remote">Use the Drive workspace</button></div><p class="fine-print">The selected copy becomes active only after both versions are safely represented by immutable Drive snapshots.</p></div></form></dialog>
-  <dialog id="driveConflictDialog" class="app-dialog" aria-labelledby="driveConflictTitle"><form method="dialog"><div class="dialog-head"><div><p class="eyebrow">CONFLICT · NO SNAPSHOTS DELETED</p><h2 id="driveConflictTitle">Resolve sync branches</h2></div><button type="button" class="close-dialog" data-close-drive-dialog aria-label="Close">×</button></div><div class="dialog-fields"><p>Multiple versions were saved from different devices. The app cannot safely merge records automatically. Choose which workspace to use going forward. Every previous snapshot remains in Drive history.</p><div class="drive-choice-buttons"><button class="btn btn-outline" type="button" data-drive-choice="local">Use this device’s workspace</button><button class="btn btn-gold" type="button" data-drive-choice="remote">Use newest Drive workspace</button></div><p class="fine-print">The unselected version is preserved in Drive as a backup. You can also export a JSON backup before deciding.</p></div></form></dialog>
-  <dialog id="gmailReviewDialog" class="app-dialog" aria-labelledby="gmailReviewTitle"><div class="dialog-head"><div><p class="eyebrow">FINAL MESSAGE CHECK</p><h2 id="gmailReviewTitle">Review before sending</h2></div><button type="button" class="close-dialog" data-gmail-action="close-review" aria-label="Close review">×</button></div><div id="gmailSendPreview" class="gmail-send-preview"></div><div class="gmail-review-actions"><button type="button" class="btn btn-outline" data-gmail-action="close-review">Back to edit</button><button type="button" class="btn btn-gold" data-gmail-action="send-now">Send this message</button></div></dialog>
+  <dialog id="photosDialog" class="photo-dialog" aria-labelledby="photoDialogTitle"><div class="photo-dialog-head"><div><p class="eyebrow">PROJECT PHOTO LOG</p><h2 id="photoDialogTitle">Project photos</h2><p>Keep a visual record of the work from start to finish.</p></div><button type="button" class="close-dialog" id="closePhotosDialog" aria-label="Close project photos">×</button></div><p class="photo-storage-note">Up to four photos per work stage or callback issue. Checklist updates, notes, and compressed project photos are stored in this phone’s browser profile.</p><div id="projectPhotoGallery" class="project-photo-gallery"></div><div class="photo-dialog-foot"><span>Project records and compressed photos stay in this phone’s browser profile. Export a backup to move them.</span><button type="button" class="btn btn-gold btn-small" id="closePhotosDone">Done</button></div></dialog>
   <script src="access-gate.js"></script>
   <script src="pricing-data.js?v=company-os-20261231-v2"></script>
-  <script src="https://accounts.google.com/gsi/client" async defer data-google-identity></script>
-  <script src="drive-config.js"></script>
-  <script src="drive-sync.js?v=office-business-paperwork-20261230-v3"></script>
   <script src="job-message.js?v=office-job-message-20261230-v3"></script>
-  <script src="gmail-integration.js?v=sots-gmail-20261231-v4"></script>
-  <script src="business-migrations.js?v=sots-lead-migration-20261231-v3"></script>
-  <script src="business-systems.js?v=company-os-20261231-v3"></script>
+  <script src="business-migrations.js?v=sots-local-migrations-20261231-v1"></script>
+  <script src="business-systems.js?v=company-os-20261231-v4"></script>
   <script src="company-assistant.js?v=company-os-20261231-v3"></script>
-  <script src="app.js?v=company-os-20261231-v4"></script>
+  <script src="app.js?v=company-os-20261231-v5"></script>
 </body>
 </html>

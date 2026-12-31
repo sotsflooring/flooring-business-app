@@ -56,6 +56,7 @@
   let projectCrewSnapshot = 'null';
   let currentDialog = null;
   let activePhotoProjectId = '';
+  let activePhotoDialogTab = 'albums';
   let activeWarrantyPhotoId = '';
   let projectMediaUploadBusy = false;
   const PROJECT_MEDIA_DB = 'sots-flooring-project-media-v1';
@@ -264,6 +265,16 @@
     const timelineHTML=timeline.length?timeline.map(item=>{const warranty=item.kind==='media'&&item.media.warrantyId?p.warranties.find(x=>x.id===item.media.warrantyId):null,label=warranty?`Warranty / callback · ${warranty.productDetails}`:projectPhotoStages.find(x=>x.key===item.stage)?.label||'Project note',date=item.at?dateText(String(item.at).slice(0,10)):'Date not recorded';return item.kind==='media'?`<article class="timeline-entry"><span class="timeline-marker photo-marker">${String(item.media.type||'').startsWith('video/')?'▶':'▧'}</span><div class="timeline-content"><div class="timeline-entry-head"><b>${esc(label)} · ${String(item.media.type||'').startsWith('video/')?'video':'photo'}</b><small>${esc(date)}</small></div>${projectMediaElement(item.media,`${label} for ${p.title}`,'timeline-image')}<div class="timeline-entry-foot"><span title="${esc(item.media.name||'Project media')}">${esc(item.media.name||'Project media')}</span><button class="remove-line" data-remove-photo="${esc(item.id)}" data-photo-stage="${esc(item.stage)}" aria-label="Remove media">×</button></div></div></article>`:`<article class="timeline-entry"><span class="timeline-marker">✎</span><div class="timeline-content"><div class="timeline-entry-head"><b>${esc(label)} · note</b><small>${esc(date)}</small></div><p>${esc(item.text)}</p></div></article>`;}).join(''):`<div class="photo-empty">No checklist updates, notes, photos, or videos in this timeline yet.</div>`;
     const num=x=>x!==''&&x!=null&&Number.isFinite(Number(x))?Number(x):null,contract=num(p.contractAmount),paid=num(p.amountPaid),balance=contract!==null&&paid!==null?Math.max(0,contract-paid):null;
     $('#projectPhotoGallery').innerHTML=`<section class="install-checklist"><div class="timeline-section-head"><div><p class="eyebrow">INSTALL CHECKLIST</p><h3>Track the work as it moves</h3></div><span>Check each step, add a date, or leave a note.</span></div><div class="checklist-grid">${checklist}</div></section><section class="before-after-gallery"><div class="timeline-section-head"><div><p class="eyebrow">PROJECT PHOTO & VIDEO ALBUMS</p><h3>Before & after</h3></div><span>All files stay on this phone.</span></div><div class="photo-albums-grid">${albums}</div></section><section class="timeline-add"><div><p class="eyebrow">PROJECT LOG</p><b>Add to the timeline</b></div><label>Stage<select id="photoStageSelect">${projectPhotoStages.map(x=>`<option value="${x.key}">${esc(x.label)}</option>`).join('')}</select></label><label class="timeline-note-field">Note<textarea id="projectTimelineNote" rows="2" placeholder="What changed or needs follow-up?"></textarea></label><div class="timeline-add-actions"><button class="mini-btn" id="addTimelineNote" type="button">Add note</button><button class="mini-btn" id="addProjectPhoto" type="button">＋ Add photos / videos</button></div><input id="projectPhotoInput" type="file" accept="image/*,video/*" multiple hidden></section><section class="project-timeline"><div class="timeline-section-head"><div><p class="eyebrow">ONE JOB HISTORY</p><h3>All job photos, videos & notes</h3></div><span>${timeline.length} item${timeline.length===1?'':'s'}</span></div><div class="timeline-list">${timelineHTML}</div></section><section class="closeout-packet"><div><p class="eyebrow">CUSTOMER CLOSEOUT</p><h3>Walkthrough, final photos & balance</h3></div><div class="closeout-balance"><span>Payment · ${esc(p.paymentStatus||'Not recorded')}</span><b>Balance due · ${balance===null?'Not recorded':money(balance)}</b></div><p><b>Care instructions</b><br>${esc(p.careInstructions||'Not recorded. Add product-specific care instructions in Edit project before sharing.')}</p><p><b>Closeout notes</b><br>${esc(p.closeoutNotes||'No closeout note recorded.')}</p><button class="btn btn-outline" id="printCloseoutPacket" type="button">Print closeout packet</button></section>${renderChangeOrders(p)}${renderWarrantyRecords(p)}${renderPostWalkthroughReminders(p)}`;
+    const gallery=$('#projectPhotoGallery'),groups={albums:[],progress:[],closeout:[]};
+    $$(':scope > section',gallery).forEach(section=>{const key=section.classList.contains('before-after-gallery')?'albums':section.classList.contains('install-checklist')||section.classList.contains('timeline-add')||section.classList.contains('project-timeline')?'progress':'closeout';groups[key].push(section);});
+    const tabLabels={albums:'Before & after',progress:'Progress & timeline',closeout:'Closeout'};
+    const tabs=document.createElement('div');tabs.className='photo-dialog-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','Project photo and work sections');
+    for(const key of Object.keys(groups)){
+      const panel=document.createElement('section');panel.className='photo-dialog-panel';panel.dataset.photoPanel=key;panel.id=`photo-panel-${key}`;panel.setAttribute('role','tabpanel');
+      for(const section of groups[key])panel.append(section);
+      const button=document.createElement('button');button.type='button';button.id=`photo-tab-${key}`;button.dataset.photoTab=key;button.setAttribute('role','tab');button.setAttribute('aria-controls',panel.id);button.textContent=tabLabels[key];tabs.append(button);panel.setAttribute('aria-labelledby',button.id);gallery.append(panel);
+    }
+    gallery.prepend(tabs);setPhotoDialogTab(activePhotoDialogTab);
     void hydrateProjectMedia($('#projectPhotoGallery'));
   }
   function renderChangeOrders(p){
@@ -633,6 +644,29 @@
     if(length)length.firstChild.textContent=surface==='wall'?'Wall length (feet)':'Length (feet)';
     if(width)width.firstChild.textContent=surface==='wall'?'Wall height (feet)':'Width (feet)';
   }
+  function setEditDialogTab(index){
+    $$('.edit-tab-panel',$('#dialogFields')).forEach((panel,i)=>panel.hidden=i!==index);
+    $$('#dialogTabs [role="tab"]').forEach((button,i)=>{button.setAttribute('aria-selected',String(i===index));button.tabIndex=i===index?0:-1;});
+    $('#dialogFields').scrollTop=0;
+  }
+  function setPhotoDialogTab(key){
+    const panels=$$('[data-photo-panel]',$('#projectPhotoGallery'));
+    if(!panels.some(panel=>panel.dataset.photoPanel===key))key='albums';
+    activePhotoDialogTab=key;panels.forEach(panel=>panel.hidden=panel.dataset.photoPanel!==key);
+    $$('[data-photo-tab]',$('#projectPhotoGallery')).forEach(button=>{const selected=button.dataset.photoTab===key;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;});
+  }
+  function buildEditDialogTabs(kind,record){
+    const all=fields[kind],groups=[];
+    if(kind==='project'){
+      let group={label:'Project',fields:[]};groups.push(group);
+      for(const field of all){if(field.type==='section'){group={label:field.label==='Next action'?'Follow-up':field.label==='Job costs & payment'?'Costs & payment':'Closeout',fields:[]};groups.push(group);}else group.fields.push(field);}
+    }else if(kind==='contact')groups.push({label:'Contact',fields:all.slice(0,6)},{label:'Follow-up',fields:all.slice(6)});
+    else if(kind==='room')groups.push({label:'Work area',fields:all.slice(0,2)},{label:'Measurements',fields:all.slice(2)});
+    else groups.push({label:'Details',fields:all});
+    $('#dialogTabs').innerHTML=groups.map((g,i)=>`<button type="button" id="dialogTab-${i}" role="tab" data-edit-tab="${i}" aria-controls="dialogPanel-${i}" aria-selected="${i===0}" tabindex="${i===0?'0':'-1'}">${esc(g.label)}</button>`).join('');
+    $('#dialogTabs').hidden=groups.length<2;
+    $('#dialogFields').innerHTML=groups.map((g,i)=>`<section class="edit-tab-panel" id="dialogPanel-${i}" role="tabpanel" aria-labelledby="dialogTab-${i}" data-edit-panel="${i}" ${i?'hidden':''}>${g.fields.map(f=>fieldHTML(f,record[f.name]??(f.name==='shape'?'rectangle':''))).join('')}</section>`).join('');
+  }
   function openDialog(kind,id='',opts={}){
     currentDialog={kind,id,opts};const config={project:['PROJECT','Project details'],contact:['CONTACT','Contact details'],event:['SCHEDULE','Calendar event'],room:['LAYOUT','Room measurements'],email:['EMAIL NOTE','Communication log'],line:['MATERIAL','Estimate material item'],crew:['CREW SUPPLY','Crew-list item']}[kind];
     $('#dialogEyebrow').textContent=config[0];$('#dialogTitle').textContent=id?`Edit ${config[1].toLowerCase()}`:`Add ${config[1].toLowerCase()}`;
@@ -642,13 +676,13 @@
     if(kind==='contact'&&!id)record={role:opts.role||'Lead',followup:''};
     if(kind==='event'&&!id)record={kind:'measure',date:todayISO(),time:'',projectId:opts.projectId||'',location:''};
     currentDialog.snapshot=id?JSON.stringify(fields[kind].map(f=>record[f.name]??'')):'';
-    $('#dialogFields').innerHTML=fields[kind].map(f=>fieldHTML(f,record[f.name]??(f.name==='shape'?'rectangle':''))).join('');
+    buildEditDialogTabs(kind,record);
     const dlg=$('#appDialog');dlg.showModal();
     if(kind==='room'){syncRoomShapeFields();$('#field-shape').addEventListener('change',syncRoomShapeFields);$('#field-surfaceType').addEventListener('change',syncRoomShapeFields);}
     if(kind==='contact'){syncContactRoleFields();$('#field-role').addEventListener('change',syncContactRoleFields);}
   }
   function saveDialog(ev){
-    ev.preventDefault();if(!currentDialog)return;const {kind,id,opts}=currentDialog;if(currentDialog.conflict){toast('This record changed in another tab. Copy your edits, then reopen it.');return;}const form=new FormData($('#dialogForm'));const obj={};for(const f of fields[kind])if(f.name)obj[f.name]=form.get(f.name)||'';
+    ev.preventDefault();if(!currentDialog)return;const {kind,id,opts}=currentDialog;if(currentDialog.conflict){toast('This record changed in another tab. Copy your edits, then reopen it.');return;}const dialogForm=$('#dialogForm'),invalid=dialogForm.querySelector('input:invalid,select:invalid,textarea:invalid');if(invalid){const panel=invalid.closest('[data-edit-panel]');if(panel)setEditDialogTab(Number(panel.dataset.editPanel));invalid.reportValidity();return;}const form=new FormData(dialogForm);const obj={};for(const f of fields[kind])if(f.name)obj[f.name]=form.get(f.name)||'';
     if(kind==='project'){
       obj.area=Number(obj.area)||0;obj.clientName=obj.clientName.trim();for(const key of ['contractAmount','actualMaterialCost','actualLaborCost','depositAmount','amountPaid','laborCollected','laborSharePaid'])obj[key]=obj[key]===''?'':Math.max(0,Number(obj[key])||0);
       if(obj.depositAmount!==''&&(obj.amountPaid===''||obj.depositAmount>obj.amountPaid)){toast('Enter total received including the deposit; it cannot be less than the deposit.');return;}
@@ -945,6 +979,10 @@
   $('#assistantForm').addEventListener('submit',ev=>{ev.preventDefault();askCompanyAssistant($('#assistantQuestion').value);});
   document.addEventListener('change',ev=>{window.SotsBusinessSystems?.handleChange(ev,businessContext());});
   $('#dialogForm').addEventListener('submit',saveDialog);
+  $('#dialogTabs').addEventListener('click',e=>{const button=e.target.closest('[data-edit-tab]');if(button)setEditDialogTab(Number(button.dataset.editTab));});
+  $('#dialogTabs').addEventListener('keydown',e=>{const buttons=$$('#dialogTabs [role="tab"]'),current=buttons.indexOf(e.target);if(current<0)return;let next=current;if(e.key==='ArrowRight')next=(current+1)%buttons.length;else if(e.key==='ArrowLeft')next=(current+buttons.length-1)%buttons.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=buttons.length-1;else return;e.preventDefault();setEditDialogTab(next);buttons[next].focus();});
+  $('#projectPhotoGallery').addEventListener('click',e=>{const button=e.target.closest('[data-photo-tab]');if(button)setPhotoDialogTab(button.dataset.photoTab);});
+  $('#projectPhotoGallery').addEventListener('keydown',e=>{const buttons=$$('[data-photo-tab]',$('#projectPhotoGallery')),current=buttons.indexOf(e.target);if(current<0)return;let next=current;if(e.key==='ArrowRight')next=(current+1)%buttons.length;else if(e.key==='ArrowLeft')next=(current+buttons.length-1)%buttons.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=buttons.length-1;else return;e.preventDefault();setPhotoDialogTab(buttons[next].dataset.photoTab);buttons[next].focus();});
   $('#closeDialog').addEventListener('click',()=>$('#appDialog').close());
   $('#cancelDialog').addEventListener('click',()=>$('#appDialog').close());
   $('#closeJobMessage').addEventListener('click',()=>$('#jobMessageDialog').close());

@@ -6,6 +6,7 @@ const path = require('node:path');
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const styles = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+const ui = fs.readFileSync(path.join(__dirname, '..', 'ui-overhaul.css'), 'utf8');
 const business = fs.readFileSync(path.join(__dirname, '..', 'business-systems.js'), 'utf8');
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.webmanifest'), 'utf8'));
 const serviceWorker = fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8');
@@ -48,15 +49,15 @@ test('linked project context is shown in partners and linked schedule events wit
 });
 
 test('local-only app scripts and static assets are cache-busted', () => {
-  assert.match(html, /app\.js\?v=company-os-20261231-v7/);
+  assert.match(html, /app\.js\?v=company-os-20261231-v8/);
   assert.match(html, /styles\.css\?v=company-os-20261231-v3/);
-  assert.match(html, /ui-overhaul\.css\?v=sots-contractor-20261231-v1/);
+  assert.match(html, /ui-overhaul\.css\?v=sots-contractor-20261231-v2/);
   assert.match(html, /business-migrations\.js\?v=sots-local-migrations-20261231-v2/);
   assert.match(html, /pricing-data\.js\?v=company-os-20261231-v2/);
   assert.match(html, /business-systems\.js\?v=company-os-20261231-v4/);
   assert.match(html, /company-assistant\.js\?v=company-os-20261231-v3/);
   assert.match(html, /job-message\.js\?v=office-job-message-20261230-v3/);
-  assert.match(serviceWorker, /sots-flooring-company-os-v9/);
+  assert.match(serviceWorker, /sots-flooring-company-os-v10/);
   assert.doesNotMatch(html, /drive-sync\.js|gmail-integration\.js|drive-config\.js/);
 });
 
@@ -240,4 +241,18 @@ test('financial and approval guards preserve unknowns and prevent stale customer
   assert.match(app, /order\.approvalEvidence=approvalEvidence/);
   assert.match(app, /createWalkthroughReminders/);
   assert.match(styles, /body\.print-closeout \.project-workflow-section\{display:none!important\}/);
+});
+
+test('edit and photo dialogs use accessible tabs, preserve inactive values, validate hidden required fields, and fill mobile screens', () => {
+  assert.match(html, /id="dialogTabs" class="dialog-tabs" role="tablist"/);
+  assert.match(html, /id="dialogForm" method="dialog" novalidate/);
+  assert.match(app, /function buildEditDialogTabs\(kind,record\)/);
+  assert.match(app, /label==='Next action'\?'Follow-up'/);
+  assert.match(app, /new FormData\(dialogForm\)/, 'All non-disabled controls remain in the single form and its FormData');
+  assert.match(app, /querySelector\('input:invalid,select:invalid,textarea:invalid'\)/);
+  assert.match(app, /invalid\.reportValidity\(\)/);
+  assert.match(app, /tabLabels=\{albums:'Before & after',progress:'Progress & timeline',closeout:'Closeout'\}/);
+  assert.match(app, /function setPhotoDialogTab\(key\)/);
+  assert.match(ui, /height:100dvh;min-height:100dvh;max-width:none;max-height:100dvh/);
+  assert.match(ui, /\.photo-dialog-panel\{flex:1;min-height:0;overflow:auto/);
 });

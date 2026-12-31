@@ -327,3 +327,52 @@ label { color: #24384d; }
   .mike-spotlight-person h2 { font-size: 22px; }
   .mike-spotlight-mark { font-size: 8px; }
 }
+
+
+/* Full-height editors with section tabs for touch-first work. */
+.app-dialog,.job-message-dialog,.photo-dialog{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.app-dialog{width:min(780px,calc(100vw - 28px));height:min(90dvh,920px);max-height:90dvh}
+.app-dialog form{display:flex;flex:1;flex-direction:column;min-height:0;height:100%;padding:20px}
+.dialog-head{flex:none}
+.dialog-tabs,.photo-dialog-tabs{display:flex;flex:none;gap:6px;max-width:100%;margin:10px 0 0;padding:4px;overflow-x:auto;overscroll-behavior-x:contain;border:1px solid #d7e0e8;border-radius:11px;background:#f6f8fa;scrollbar-width:thin}
+.dialog-tabs[hidden]{display:none!important}
+.dialog-tabs button,.photo-dialog-tabs button{min-height:42px;flex:0 0 auto;padding:8px 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:#415466;font-size:11px;font-weight:800;white-space:nowrap}
+.dialog-tabs button[aria-selected=true],.photo-dialog-tabs button[aria-selected=true]{border-color:#f97316;background:#fff0e5;color:#853b0d;box-shadow:inset 0 -2px 0 #f97316}
+.dialog-fields{flex:1;min-height:0;max-height:none;overscroll-behavior:contain}
+.edit-tab-panel{min-height:100%}
+.edit-tab-panel[hidden],.photo-dialog-panel[hidden]{display:none!important}
+.dialog-actions{flex:none}
+.job-message-dialog{width:min(960px,calc(100vw - 28px));height:min(92dvh,980px);max-height:92dvh}
+.job-message-dialog form{display:flex;flex:1;flex-direction:column;min-height:0;height:100%;padding:20px}
+.job-message-dialog .dialog-fields{flex:1;min-height:0;max-height:none}
+.photo-dialog{width:min(1160px,calc(100vw - 28px));height:min(92dvh,980px);max-height:92dvh;padding:18px}
+.photo-dialog-head{flex:none}
+.photo-storage-note{flex:none}
+.project-photo-gallery{display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden}
+.photo-dialog-tabs{margin:8px 0;}
+.photo-dialog-panel{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 1px 12px}
+.photo-dialog-panel>.install-checklist,.photo-dialog-panel>.before-after-gallery,.photo-dialog-panel>.project-timeline,.photo-dialog-panel>.closeout-packet,.photo-dialog-panel>.project-workflow-section,.photo-dialog-panel>.timeline-add{margin-top:10px}
+.photo-dialog-foot{flex:none}
+@media(max-width:760px){
+  .app-dialog,.job-message-dialog,.photo-dialog{position:fixed;inset:0;width:100vw;min-width:100vw;height:100dvh;min-height:100dvh;max-width:none;max-height:100dvh;margin:0;border:0;border-radius:0}
+  .app-dialog form,.job-message-dialog form{padding:0}
+  .dialog-head,.photo-dialog-head{padding:calc(12px + env(safe-area-inset-top,0px)) 14px 11px}
+  .dialog-head h2,.photo-dialog-head h2{font-size:19px}
+  .dialog-tabs,.photo-dialog-tabs{margin:8px 12px;padding:3px}
+  .dialog-tabs button,.photo-dialog-tabs button{min-height:44px;padding:8px 11px;font-size:11px}
+  .dialog-fields{padding:6px 14px 14px}
+  .dialog-actions{position:relative;bottom:auto;margin:0;padding:9px 14px calc(10px + env(safe-area-inset-bottom,0px));}
+  .photo-dialog{padding:0}
+  .photo-storage-note{margin:8px 14px;font-size:11px;line-height:1.45}
+  #projectPhotoGallery{padding:0 12px}
+  .photo-dialog-foot{margin:0;padding:9px 14px calc(9px + env(safe-area-inset-bottom,0px))}
+  .job-message-dialog .dialog-fields{padding:6px 14px 14px}
+}
+@media(max-width:420px){
+  .dialog-tabs button,.photo-dialog-tabs button{padding-inline:9px;font-size:10px}
+  .app-dialog .dialog-actions .btn{min-height:44px;padding-inline:10px}
+}
+
+/* Native dialog visibility must win over the flex layout above. */
+dialog:not([open]){display:none!important}
+.app-dialog[open],.job-message-dialog[open],.photo-dialog[open]{display:flex}

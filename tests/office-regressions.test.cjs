@@ -48,15 +48,15 @@ test('linked project context is shown in partners and linked schedule events wit
 });
 
 test('local-only app scripts and static assets are cache-busted', () => {
-  assert.match(html, /app\.js\?v=company-os-20261231-v5/);
+  assert.match(html, /app\.js\?v=company-os-20261231-v6/);
   assert.match(html, /styles\.css\?v=company-os-20261231-v2/);
   assert.match(html, /ui-overhaul\.css\?v=sots-contractor-20261231-v1/);
-  assert.match(html, /business-migrations\.js\?v=sots-local-migrations-20261231-v1/);
+  assert.match(html, /business-migrations\.js\?v=sots-local-migrations-20261231-v2/);
   assert.match(html, /pricing-data\.js\?v=company-os-20261231-v2/);
   assert.match(html, /business-systems\.js\?v=company-os-20261231-v4/);
   assert.match(html, /company-assistant\.js\?v=company-os-20261231-v3/);
   assert.match(html, /job-message\.js\?v=office-job-message-20261230-v3/);
-  assert.match(serviceWorker, /sots-flooring-company-os-v7/);
+  assert.match(serviceWorker, /sots-flooring-company-os-v8/);
   assert.doesNotMatch(html, /drive-sync\.js|gmail-integration\.js|drive-config\.js/);
 });
 
@@ -80,6 +80,12 @@ test('installable offline app manifest and service worker include the local runt
   assert.match(serviceWorker, /STATIC_PATHS\.map\(path => new URL/);
   assert.match(serviceWorker, /request\.mode === 'navigate'/);
   assert.match(serviceWorker, /caches\.match\(INDEX_URL\)/);
+  assert.match(serviceWorker, /caches\.match\(request\)/);
+  assert.doesNotMatch(serviceWorker, /ignoreSearch:\s*true/);
+  assert.ok(html.indexOf("navigator.serviceWorker.register('service-worker.js'") < html.indexOf('<script src="app.js?'));
+  assert.match(html, /addEventListener\('controllerchange'/);
+  assert.match(html, /if \(!edited\) \{ location\.reload\(\); return; \}/);
+  assert.match(html, /save your work, then tap to reload/);
   for (const icon of ['icons/icon-192.png', 'icons/icon-512.png']) assert.ok(fs.existsSync(path.join(__dirname, '..', icon)));
 });
 

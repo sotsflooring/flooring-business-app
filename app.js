@@ -195,8 +195,8 @@
   }
   function renderMikePartnerSpotlight(){
     const host=$('#mikePartnerSpotlight');if(!host)return;
-    const partner=db.contacts.find(c=>c.id==='contact-mike-rutherford-apex-v1');
-    const lead=db.projects.find(p=>p.id==='project-grand-blanc-carpet-tile-lead-v1')||db.projects.find(p=>p.referralPartnerId===partner?.id&&p.status==='Lead');
+    const lead=db.projects.find(p=>p.id==='project-grand-blanc-carpet-tile-lead-v1'||p.migrationKey==='mike-rutherford-apex-grand-blanc-lead-v1');
+    const partner=db.contacts.find(c=>c.id===(lead?.referralPartnerId||lead?.partnerId))||db.contacts.find(c=>c.id==='contact-mike-rutherford-apex-v1');
     if(!partner||!lead){host.innerHTML='<div class="empty-inline">Mike Rutherford’s partner referral is not available in this workspace.</div>';return;}
     const preliminary=lead.preliminaryLaborSubtotal,amount=preliminary?.amount==null?'Not recorded':money(preliminary.amount);
     const breakdown=(preliminary?.lines||[]).map(line=>`${line.description} · ${money(line.amount)}`).join(' + ');
@@ -929,7 +929,6 @@
   $('#resetPrices').addEventListener('click',resetPrices);
   $('#laborTable').addEventListener('change',e=>{const x=e.target;if(x.matches('[data-labor-id]')){const r=db.labor.install[x.dataset.laborId];if(r&&r.custom){r[x.dataset.laborBound]=x.value===''?null:Math.max(0,Number(x.value)||0);if(!save())return;renderPricing();toast('Labor rate updated.');}}});
   $('#materialTable').addEventListener('change',e=>{if(e.target.matches('.price-edit')){const m=material(e.target.dataset.priceId);if(m){m.price=Math.max(0,Number(e.target.value)||0);if(!save())return;renderMaterialOptions();renderPricing();toast('Material benchmark updated.');}}});
-  if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('service-worker.js').catch(()=>{});
 
   window.addEventListener('storage',event=>{
     if(event.key!==STORE_KEY||!event.newValue)return;let incoming;

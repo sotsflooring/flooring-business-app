@@ -24,10 +24,10 @@ test('sample cleanup removes only known seeded records and leaves real workspace
     demo: true,
     projects: [sampleProject('p-sample-1'), realProject, sampleProject('p-sample-2')],
     contacts: [sampleContact('c-sample-1'), realContact, sampleContact('c-sample-2'), sampleContact('c-sample-3')],
-    events: [{ id: 'event-sample', projectId: 'p-sample-1' }, realEvent],
+    events: [{ id: 'event-sample', projectId: 'p-sample-1', title: 'Free measure · Fenton living room' }, { id: 'event-user', projectId: 'p-sample-1', title: 'Real site visit' }, realEvent],
     mailLog: [
       { id: 'note-sample-contact', contact: 'Sample · Taylor Brooks', subject: 'Free measure options', body: 'Sample note only — use Compose to draft a message.' },
-      { id: 'note-sample-body', contact: 'No contact', subject: 'Free measure options', body: 'Sample note only.' },
+      { id: 'note-user', contact: 'Sample · Taylor Brooks', subject: 'Real follow-up', body: 'Details I added.' },
       realNote
     ],
     transactions: [realTransaction], documents: [realDocument],
@@ -37,8 +37,8 @@ test('sample cleanup removes only known seeded records and leaves real workspace
   assert.equal(migration.removeSampleData(db), true);
   assert.deepEqual(db.projects, [realProject]);
   assert.deepEqual(db.contacts, [realContact]);
-  assert.deepEqual(db.events, [realEvent]);
-  assert.deepEqual(db.mailLog, [realNote]);
+  assert.deepEqual(db.events, [{ id: 'event-user', projectId: '', title: 'Real site visit' }, realEvent]);
+  assert.deepEqual(db.mailLog, [{ id: 'note-user', contact: 'Sample · Taylor Brooks', subject: 'Real follow-up', body: 'Details I added.' }, realNote]);
   assert.deepEqual(db.transactions, [realTransaction]);
   assert.deepEqual(db.documents, [realDocument]);
   assert.deepEqual(db.settings, { custom: 'retain' });
@@ -111,7 +111,7 @@ test('Gmail authorization and Drive sync are paused in the hosted PWA build', ()
   assert.doesNotMatch(html, /drive-sync\.js|gmail-integration\.js|drive-config\.js|accounts\.google\.com\/gsi\/client/);
   assert.doesNotMatch(html, /id="gmailConnect"|id="driveConnect"|gmailAutoLabelFuture/);
   assert.doesNotMatch(sw, /drive-sync\.js|gmail-integration\.js|drive-config\.js|accounts\.google\.com/);
-  assert.match(sw, /sots-flooring-company-os-v7/);
+  assert.match(sw, /sots-flooring-company-os-v8/);
   assert.match(read('README.md'), /There is no Google Drive sync or other cloud backup/);
   assert.match(read('README.md'), /Gmail account integration and Gmail authorization are paused/);
   assert.doesNotMatch(systems, /Google Drive|driveFileId|fetch\s*\(/i);

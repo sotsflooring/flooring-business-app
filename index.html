@@ -9,6 +9,29 @@
   <meta name="description" content="The phone-local Swords of the Spirit Flooring company workspace.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="logo.webp" type="image/webp">
+  <script>
+    // Register before app scripts: an older worker may otherwise serve old code with this new page.
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      let edited = false, handled = false;
+      document.addEventListener('input', () => { edited = true; }, true);
+      document.addEventListener('change', () => { edited = true; }, true);
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (handled) return;
+        handled = true;
+        if (!edited) { location.reload(); return; }
+        const showUpdate = () => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = 'Update ready — save your work, then tap to reload';
+          button.style.cssText = 'position:fixed;z-index:9999;bottom:12px;left:5%;width:90%;padding:14px;background:#123b68;color:white;border:2px solid #f97316;border-radius:8px;font-weight:bold';
+          button.addEventListener('click', () => location.reload());
+          document.body.appendChild(button);
+        };
+        if (document.body) showUpdate(); else document.addEventListener('DOMContentLoaded', showUpdate, { once: true });
+      });
+      navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => {});
+    }
+  </script>
   <link rel="stylesheet" href="styles.css?v=company-os-20261231-v2">
   <link rel="stylesheet" href="ui-overhaul.css?v=sots-contractor-20261231-v1">
 </head>
@@ -245,9 +268,9 @@
   <script src="access-gate.js"></script>
   <script src="pricing-data.js?v=company-os-20261231-v2"></script>
   <script src="job-message.js?v=office-job-message-20261230-v3"></script>
-  <script src="business-migrations.js?v=sots-local-migrations-20261231-v1"></script>
+  <script src="business-migrations.js?v=sots-local-migrations-20261231-v2"></script>
   <script src="business-systems.js?v=company-os-20261231-v4"></script>
   <script src="company-assistant.js?v=company-os-20261231-v3"></script>
-  <script src="app.js?v=company-os-20261231-v5"></script>
+  <script src="app.js?v=company-os-20261231-v6"></script>
 </body>
 </html>

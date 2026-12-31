@@ -9,6 +9,7 @@
   const EXCLUSIONS = 'Preliminary labor-only subtotal is not a quote or agreed contract amount. It excludes carpet-seam labor, materials, taxes, minimums, and other extras.';
   const SAMPLE_PROJECT_IDS = new Set(['p-sample-1', 'p-sample-2']);
   const SAMPLE_CONTACT_IDS = new Set(['c-sample-1', 'c-sample-2', 'c-sample-3']);
+  const SAMPLE_EVENTS = new Set(['p-sample-1|Free measure · Fenton living room', 'p-sample-2|Review sample turnover scope', 'p-sample-2|Install · Grand Blanc turnover']);
   const normalize = value => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
   function removeSampleData(db) {
@@ -17,12 +18,12 @@
     const before = JSON.stringify({ contacts: db.contacts, projects: db.projects, events: db.events, mailLog: db.mailLog, demo: db.demo, migrations: db.migrations });
     db.projects = db.projects.filter(item => !SAMPLE_PROJECT_IDS.has(item.id));
     db.contacts = db.contacts.filter(item => !SAMPLE_CONTACT_IDS.has(item.id));
-    db.events = db.events.filter(item => !SAMPLE_PROJECT_IDS.has(item.projectId));
+    db.events = db.events.filter(item => !SAMPLE_EVENTS.has(`${item.projectId}|${item.title}`)).map(item => SAMPLE_PROJECT_IDS.has(item.projectId) ? { ...item, projectId: '' } : item);
     db.mailLog = db.mailLog.filter(item => {
       const contact = String(item.contact || '');
       const subject = String(item.subject || '');
       const body = String(item.body || '');
-      return !(contact === 'Sample · Taylor Brooks' || subject === 'Free measure options' && body.includes('Sample note only'));
+      return !(contact === 'Sample · Taylor Brooks' && subject === 'Free measure options' && body === 'Sample note only — use Compose to draft a message.');
     });
     if (Object.prototype.hasOwnProperty.call(db, 'demo')) delete db.demo;
     if (!db.migrations.includes(SAMPLE_CLEANUP_KEY)) db.migrations.push(SAMPLE_CLEANUP_KEY);

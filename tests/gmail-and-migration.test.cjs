@@ -111,7 +111,7 @@ test('Gmail authorization and Drive sync are paused in the hosted PWA build', ()
   assert.doesNotMatch(html, /drive-sync\.js|gmail-integration\.js|drive-config\.js|accounts\.google\.com\/gsi\/client/);
   assert.doesNotMatch(html, /id="gmailConnect"|id="driveConnect"|gmailAutoLabelFuture/);
   assert.doesNotMatch(sw, /drive-sync\.js|gmail-integration\.js|drive-config\.js|accounts\.google\.com/);
-  assert.match(sw, /sots-flooring-company-os-v8/);
+  assert.match(sw, /sots-flooring-company-os-v9/);
   assert.match(read('README.md'), /There is no Google Drive sync or other cloud backup/);
   assert.match(read('README.md'), /Gmail account integration and Gmail authorization are paused/);
   assert.doesNotMatch(systems, /Google Drive|driveFileId|fetch\s*\(/i);

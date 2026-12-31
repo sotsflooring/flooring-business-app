@@ -32,7 +32,7 @@
       navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => {});
     }
   </script>
-  <link rel="stylesheet" href="styles.css?v=company-os-20261231-v2">
+  <link rel="stylesheet" href="styles.css?v=company-os-20261231-v3">
   <link rel="stylesheet" href="ui-overhaul.css?v=sots-contractor-20261231-v1">
 </head>
 <body class="pin-locked">
@@ -264,13 +264,14 @@
   <div class="toast" id="toast" role="status"></div>
   <div id="invoicePrintContent" class="invoice-print-content" aria-hidden="true"></div>
   <dialog id="appDialog" class="app-dialog"><form id="dialogForm" method="dialog"><div class="dialog-head"><div><p class="eyebrow" id="dialogEyebrow">WORKSPACE</p><h2 id="dialogTitle">Add new</h2></div><button type="button" class="close-dialog" id="closeDialog" aria-label="Close">×</button></div><div id="dialogFields" class="dialog-fields"></div><div class="dialog-actions"><button type="button" class="btn btn-outline" id="cancelDialog">Cancel</button><button type="submit" class="btn btn-gold" id="saveDialog">Save</button></div></form></dialog>
-  <dialog id="photosDialog" class="photo-dialog" aria-labelledby="photoDialogTitle"><div class="photo-dialog-head"><div><p class="eyebrow">PROJECT PHOTO LOG</p><h2 id="photoDialogTitle">Project photos</h2><p>Keep a visual record of the work from start to finish.</p></div><button type="button" class="close-dialog" id="closePhotosDialog" aria-label="Close project photos">×</button></div><p class="photo-storage-note">Up to four photos per work stage or callback issue. Checklist updates, notes, and compressed project photos are stored in this phone’s browser profile.</p><div id="projectPhotoGallery" class="project-photo-gallery"></div><div class="photo-dialog-foot"><span>Project records and compressed photos stay in this phone’s browser profile. Export a backup to move them.</span><button type="button" class="btn btn-gold btn-small" id="closePhotosDone">Done</button></div></dialog>
+  <dialog id="photosDialog" class="photo-dialog" aria-labelledby="photoDialogTitle"><div class="photo-dialog-head"><div><p class="eyebrow">PROJECT PHOTO LOG</p><h2 id="photoDialogTitle">Project photos</h2><p>Keep a visual record of the work from start to finish.</p></div><button type="button" class="close-dialog" id="closePhotosDialog" aria-label="Close project photos">×</button></div><p class="photo-storage-note">Select multiple photos and videos for each stage. Tap a photo or video to view it larger. Photos are compressed; videos are kept as selected. All media stays in this phone’s browser profile.</p><div id="projectPhotoGallery" class="project-photo-gallery"></div><div class="photo-dialog-foot"><span>Project records, photos, and videos stay in this phone’s browser profile. Export a backup to include media before clearing browser data or changing devices.</span><button type="button" class="btn btn-gold btn-small" id="closePhotosDone">Done</button></div></dialog>
+  <dialog id="mediaViewer" class="media-viewer" aria-label="Enlarged project photo or video"><div class="media-viewer-bar"><span>Project photo / video</span><button type="button" id="closeMediaViewer" aria-label="Close enlarged view">Close ×</button></div><div id="mediaViewerContent" class="media-viewer-content"></div></dialog>
   <script src="access-gate.js"></script>
   <script src="pricing-data.js?v=company-os-20261231-v2"></script>
   <script src="job-message.js?v=office-job-message-20261230-v3"></script>
   <script src="business-migrations.js?v=sots-local-migrations-20261231-v2"></script>
   <script src="business-systems.js?v=company-os-20261231-v4"></script>
   <script src="company-assistant.js?v=company-os-20261231-v3"></script>
-  <script src="app.js?v=company-os-20261231-v6"></script>
+  <script src="app.js?v=company-os-20261231-v7"></script>
 </body>
 </html>

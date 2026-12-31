@@ -48,15 +48,15 @@ test('linked project context is shown in partners and linked schedule events wit
 });
 
 test('local-only app scripts and static assets are cache-busted', () => {
-  assert.match(html, /app\.js\?v=company-os-20261231-v6/);
-  assert.match(html, /styles\.css\?v=company-os-20261231-v2/);
+  assert.match(html, /app\.js\?v=company-os-20261231-v7/);
+  assert.match(html, /styles\.css\?v=company-os-20261231-v3/);
   assert.match(html, /ui-overhaul\.css\?v=sots-contractor-20261231-v1/);
   assert.match(html, /business-migrations\.js\?v=sots-local-migrations-20261231-v2/);
   assert.match(html, /pricing-data\.js\?v=company-os-20261231-v2/);
   assert.match(html, /business-systems\.js\?v=company-os-20261231-v4/);
   assert.match(html, /company-assistant\.js\?v=company-os-20261231-v3/);
   assert.match(html, /job-message\.js\?v=office-job-message-20261230-v3/);
-  assert.match(serviceWorker, /sots-flooring-company-os-v8/);
+  assert.match(serviceWorker, /sots-flooring-company-os-v9/);
   assert.doesNotMatch(html, /drive-sync\.js|gmail-integration\.js|drive-config\.js/);
 });
 
@@ -181,9 +181,38 @@ test('warranty callback records and issue photos are attached to existing projec
   assert.match(app, /WARRANTY & CALLBACKS/);
   assert.match(app, /productDetails,installDate,careInfo,issue,notes,followupStatus/);
   assert.match(app, /data-warranty-photo/);
-  assert.match(app, /photo\.warrantyId=warrantyId/);
+  assert.match(app, /if\(warrantyId\)item\.warrantyId=warrantyId/);
   assert.match(app, /key:'callback',label:'Warranty \/ callback'/);
   assert.doesNotMatch(app, /driveFileId|syncProjectAttachments|organizeSnapshots/);
+});
+
+test('project media supports before/after albums, mixed multi-file photo/video intake, and phone-local persistence', () => {
+  assert.match(html, /Select multiple photos and videos for each stage/);
+  assert.match(app, /const albumKeys=\['before','after'\]/);
+  assert.match(app, /data-add-photo-stage/);
+  assert.match(app, /accept="image\/\*,video\/\*" multiple hidden/);
+  assert.match(app, /IndexedDB|indexedDB\.open\(PROJECT_MEDIA_DB/);
+  assert.match(app, /mediaStored:true/);
+  assert.match(app, /<video class="\$\{className\}" \$\{source\} playsinline/);
+  assert.match(app, /data-enlarge-media/);
+  assert.match(app, /item\.controls=true/);
+  assert.match(html, /id="mediaViewer"/);
+  assert.match(app, /async function addProjectPhotos\(stage,files\)/);
+  assert.match(app, /for\(const file of list\)/);
+  assert.match(app, /latest\.photos\[stage\]\.push\(item\)/);
+  assert.match(app, /data-media-id/);
+});
+
+test('photo/video backups include stored media and restore it into IndexedDB', () => {
+  const backup = app.slice(app.indexOf('async function exportBackup'), app.indexOf('function resetPrices'));
+  assert.match(backup, /backup\.projectMediaFiles=mediaFiles/);
+  assert.match(backup, /dataUrl:await blobToDataUrl/);
+  assert.match(backup, /for\(const entry of next\.projectMediaFiles\|\|\[\]\)/);
+  assert.match(backup, /await putProjectMedia\(newId,blob\)/);
+  assert.match(backup, /Backup is missing/);
+  assert.match(backup, /if\(!committed\)for\(const id of staged\)/);
+  assert.match(backup, /item\.mediaStored=true/);
+  assert.match(backup, /Backup imported with its photos and videos/);
 });
 
 test('Overview collections snapshot shows deposits, payments, due dates, balances, and margins', () => {

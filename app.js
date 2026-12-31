@@ -66,6 +66,63 @@
   let toastTimer;
   const save = () => {try{const stored=localStorage.getItem(STORE_KEY)||'';if(stored!==lastPersistedSnapshot){if(currentDialog&&$('#appDialog')?.open)currentDialog.conflict=true;try{const latest=JSON.parse(stored);if(latest&&Array.isArray(latest.projects)&&Array.isArray(latest.contacts)){db=latest;if(!Array.isArray(db.inventory))db.inventory=[];lastPersistedSnapshot=stored;renderAll();if(lastEstimate)renderEstimateResult();toast('Another tab saved first. Reopen the record and enter your changes again.');return false;}}catch{}toast('Workspace changed in another tab. Reload before saving.');return false;}const snapshot=JSON.stringify(db);localStorage.setItem(STORE_KEY,snapshot);lastPersistedSnapshot=snapshot;scheduleDrivePoll(250);return true;}catch{try{db=lastPersistedSnapshot?JSON.parse(lastPersistedSnapshot):initialData();}catch{db=initialData();}if(!Array.isArray(db.inventory))db.inventory=[];toast('Browser storage is full. The change was not saved. Remove photos or export a backup before adding more.');renderAll();if(lastEstimate)renderEstimateResult();return false;}};
   const toast = msg => { const el=$('#toast'); el.textContent=msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),2600); };
+  function filterConfirmedJobCandidates(parsed, confirmedIds) {
+    const confirmed = new Set(confirmedIds || []);
+    return {...parsed, tasks:(parsed?.tasks || []).filter(task => confirmed.has(task.id))};
+  }
+  function confirmedJobParse() {
+    const parsed = JobMessageEstimator.parseJobDescription($('#jobReviewedScope').value);
+    const confirmedIds = $$('[data-job-task-confirm]:checked').map(input => input.dataset.jobTaskConfirm);
+    return filterConfirmedJobCandidates(parsed, confirmedIds);
+  }
+  function updateJobCreateButton(){const button=$('#createJobFromMessage'),panel=$('#jobReviewPanel'),stale=panel?.dataset.reviewedScope!==$('#jobReviewedScope')?.value;if(button)button.disabled=!$('#jobProjectTitle').value.trim()||!$('#jobReviewedScope').value.trim()||stale||!$('#jobDraftApproval').checked;const hint=$('#jobReviewStale');if(hint)hint.hidden=!stale;}
+  function workspaceTileLowRate(){const value=db?.labor?.install?.tile?.low;if(value==null||String(value).trim()==='')return null;const rate=Number(value);return Number.isFinite(rate)&&rate>=0?rate:null;}
+  function workspaceTileRateReference(){const rate=workspaceTileLowRate();return rate==null?{rate:null,source:''}:{rate,source:`Workspace tile labor low (Ceramic / porcelain tile): $${rate.toFixed(2)}/sq ft; not a Michigan average.`};}
+  function jobPlanningInputs(){
+    const quantities={},rates={};
+    $$('[data-plan-qty]').forEach(input=>{quantities[input.dataset.planQty]=input.value;});
+    $$('[data-plan-rate]').forEach(input=>{rates[input.dataset.planRate]=input.value;});
+    return {quantities,rates,rateDefaults:{tile:workspaceTileRateReference()}};
+  }
+  function renderJobMessageReview(){
+    const scope=$('#jobReviewedScope').value;$('#jobReviewPanel').dataset.reviewedScope=scope;
+    const parsed=JobMessageEstimator.parseJobDescription(scope);
+    const taskRows=parsed.tasks.length?parsed.tasks.map(task=>{
+      const measurements=[];
+      if(task.explicitArea!=null)measurements.push(`${Number(task.explicitArea).toLocaleString()} sq ft explicitly stated`);
+      if(task.explicitLength!=null)measurements.push(`${Number(task.explicitLength).toLocaleString()} linear ft explicitly stated`);
+      if(task.explicitCount!=null)measurements.push(`${Number(task.explicitCount).toLocaleString()} ${esc(task.explicitCountUnit)} explicitly stated`);
+      return `<li class="job-task-candidate"><b>${esc(task.label)}</b>${measurements.length?` · ${measurements.join(' · ')}`:''}<label class="job-candidate-confirm"><input type="checkbox" data-job-task-confirm="${esc(task.id)}"><span>I confirm this is new requested work to include in pricing</span></label><small>Do not confirm completed, removed, canceled, or unrelated work.</small></li>`;
+    }).join(''):'<li class="job-empty-note">No supported task candidate was confidently detected. The exact text is still retained as editable scope.</li>';
+    const materialRows=parsed.materials.length?parsed.materials.map(item=>`<li><span>${esc(item.label)}${item.supplyStatus?` · ${esc(item.supplyStatus==='on-site'?'on site':item.supplyStatus==='owner-supplied'?'owner-supplied':'supply mentioned')}`:''}</span><b>${item.explicitQty==null?'Quantity not stated':`${esc(item.explicitQty)} ${esc(item.unit)}`}</b></li>`).join(''):'<p class="job-empty-note">No material items identified.</p>';
+    const issueRows=parsed.ambiguities.length?`<ul>${parsed.ambiguities.map(item=>`<li>${esc(item)}</li>`).join('')}</ul>`:'<p class="job-empty-note">No known ambiguity flags. Verify scope and measurements before estimating.</p>';
+    $('#jobMessageFindings').innerHTML=`<div class="job-finding-block"><h4>Possible work candidates · not confirmed</h4><p class="job-empty-note">Detected task types are candidates only. Each starts unselected; confirm only new requested work. Leave completed, removed, canceled, or unrelated items unchecked.</p><ul>${taskRows}</ul></div><div class="job-finding-block"><h4>Materials mentioned · not priced</h4><ul class="job-material-list">${materialRows}</ul></div><div class="job-finding-block"><h4>Missing / ambiguous information</h4>${issueRows}</div>`;
+    renderJobPlanningRates(parsed);
+  }
+  function renderJobPlanningRates(parsed){
+    const candidates=parsed?.tasks||[],confirmedIds=$$('[data-job-task-confirm]:checked').map(input=>input.dataset.jobTaskConfirm),confirmed=filterConfirmedJobCandidates({...parsed,tasks:candidates},confirmedIds),previous=jobPlanningInputs(),cards=[];
+    if(confirmed.tasks.some(task=>task.id==='tile-install')){const task=confirmed.tasks.find(task=>task.id==='tile-install'),tileRate=workspaceTileLowRate(),tileRateBasis=tileRate==null?'Workspace tile labor low unavailable. Enter a reviewed rate; ceramic / porcelain applicability requires confirmation unless the tile type is stated.':workspaceTileRateReference().source;cards.push(`<article class="job-price-card" data-job-price="tile"><h4>Tile installation labor · planning rate</h4><p>Measured area is prefilled only when unambiguous. Tile-piece counts remain separate; do not convert count to area.</p><div class="job-price-inputs"><label>Measured tile area (sq ft)<input type="number" min="0" step="any" data-plan-qty="tile" value="${previous.quantities.tile??task.explicitArea??''}" placeholder="Required · not provided"></label><label>Workspace tile labor low ($ / sq ft)<input type="number" min="0" step="0.01" data-plan-rate="tile" value="${previous.rates.tile??tileRate??''}" placeholder="Enter a reviewed rate"></label></div><div class="job-price-result missing" data-plan-result="tile">Subtotal unavailable.</div><small class="job-price-source">${esc(tileRateBasis)}</small></article>`);}
+    if(confirmed.tasks.some(task=>task.id==='carpet-pad-install')){const task=confirmed.tasks.find(task=>task.id==='carpet-pad-install');cards.push(`<article class="job-price-card" data-job-price="pad"><h4>Carpet pad installation labor · planning rate</h4><p>Measured carpet/pad area is prefilled only when unambiguous. Pad and glue material prices are not included.</p><div class="job-price-inputs"><label>Measured carpet / pad area (sq ft)<input type="number" min="0" step="any" data-plan-qty="pad" value="${previous.quantities.pad??task.explicitArea??''}" placeholder="Required · not provided"></label><label>Planning rate ($ / sq ft)<input type="number" min="0" step="0.01" data-plan-rate="pad" value="${previous.rates.pad??'0.50'}"></label></div><div class="job-price-result missing" data-plan-result="pad">Subtotal unavailable.</div><small class="job-price-source">Angi carpet padding installation labor · $0.50/sq ft low published national reference (not a Michigan average). <a href="https://www.angi.com/articles/how-much-is-carpet-padding.htm" target="_blank" rel="noopener">Source & basis ↗</a></small></article>`);}
+    if(confirmed.tasks.some(task=>task.id==='carpet-seams')){const task=confirmed.tasks.find(task=>task.id==='carpet-seams');cards.push(`<article class="job-price-card" data-job-price="seam"><h4>Carpet seam labor</h4><p>Enter an unambiguous length if the parser left it blank. No sourced stand-alone hot-iron seam labor rate is available; enter a reviewed rate if applicable.</p><div class="job-price-inputs"><label>Seam length (linear ft)<input type="number" min="0" step="any" data-plan-qty="seam" value="${previous.quantities.seam??task.explicitLength??''}" placeholder="Required · not provided"></label><label>Planning rate ($ / linear ft)<input type="number" min="0" step="0.01" data-plan-rate="seam" value="${previous.rates.seam??''}" placeholder="No sourced rate"></label></div><div class="job-price-result missing" data-plan-result="seam">Subtotal unavailable.</div></article>`);}
+    $('#jobPlanningRates').innerHTML=`<div class="job-finding-block"><h4>Editable preliminary labor planning · not a quote</h4><p class="job-empty-note">Only individually confirmed candidates appear as labor lines below. Measurements and rates feed a saved internal breakdown. National published references are not Michigan averages; blank/unknown items remain omitted.</p></div>${cards.length?`<div class="job-price-grid">${cards.join('')}</div>`:'<p class="job-no-total">No work candidate is confirmed. No labor lines or subtotal are included.</p>'}<section id="jobPricingPreview" class="job-pricing-preview" aria-live="polite"></section><p class="job-no-total">Materials, taxes, site conditions and other unknown work are not priced. The saved result is preliminary and partial, not agreed/approved and not recorded as contractAmount.</p>`;
+    renderJobPlanningTotals();
+  }
+  function renderJobPlanningTotals(){
+    const parsed=confirmedJobParse(),inputs=jobPlanningInputs(),plan=JobMessageEstimator.buildPreliminaryPlan(parsed,inputs);
+    $$('[data-job-price]').forEach(card=>{const id=card.dataset.jobPrice,line=plan.lines.find(item=>item.key===id),output=$(`[data-plan-result="${id}"]`,card);if(!output||!line)return;output.classList.toggle('missing',line.subtotal===null);output.textContent=line.subtotal===null?'Subtotal unavailable · enter a positive quantity and known rate.':`${Number(line.quantity).toLocaleString()} ${line.unit} × ${money(line.rate)} = ${money(line.subtotal)} · preliminary labor line only.`;});
+    const preview=$('#jobPricingPreview');if(!preview)return;
+    const lines=plan.lines.map(line=>{const amountText=line.subtotal!=null?` × ${money(line.rate)} = ${money(line.subtotal)}`:line.rate==null?' · rate unavailable; omitted':' · quantity unknown; rate entered, subtotal not calculated';const sourceText=line.source?`<small>${esc(line.source)}${line.sourceUrl?` · <a href="${esc(line.sourceUrl)}" target="_blank" rel="noopener">Source ↗</a>`:''}</small>`:'';return `<li><b>${esc(line.label)}</b> · ${line.quantity==null?'quantity unknown':`${Number(line.quantity).toLocaleString()} ${esc(line.unit)}`}${amountText}${sourceText}</li>`;}).join('')||'<li>No confirmed labor candidate is included.</li>';
+    const materials=plan.materials.length?`<p><b>Materials noted, not priced:</b> ${plan.materials.map(item=>`${esc(item.label)} (${item.quantity==null?'quantity not stated':`${item.quantity} ${esc(item.unit)}`}${item.supplyStatus?`; ${esc(item.supplyStatus)}`:''})`).join(' · ')}</p>`:'';
+    preview.innerHTML=`<h4>Preview · confirmed candidates only · internal preliminary breakdown</h4><p>Items below are planning math only, not an agreed/approved amount.</p><ul>${lines}</ul>${materials}<b>Partial labor subtotal: ${plan.partialSubtotal===null?'unavailable':`${money(plan.partialSubtotal)} · partial; labor only`}</b><p class="job-empty-note">Omitted / unknown: ${plan.omitted.map(esc).join(' ')}</p>`;
+  }
+  function openJobMessageDialog(){switchView('projects');$('#jobMessageInput').value='';$('#jobProjectTitle').value='';$('#jobMaterialPayer').value='';$('#jobReviewedScope').value='';$('#jobDraftApproval').checked=false;$('#jobReviewPanel').hidden=true;updateJobCreateButton();$('#jobMessageDialog').showModal();$('#jobMessageInput').focus();}
+  function reviewJobMessage(){const existing=$('#jobReviewedScope').value,inputText=$('#jobMessageInput').value,text=!$('#jobReviewPanel').hidden&&existing!==inputText?existing:inputText;if(!text.trim()){toast('Enter a job message before reviewing it.');$('#jobMessageInput').focus();return;}$('#jobReviewedScope').value=text;const parsed=JobMessageEstimator.parseJobDescription(text);$('#jobMaterialPayer').value=parsed.materialPayer;$('#jobDraftApproval').checked=false;$('#jobReviewPanel').hidden=false;renderJobMessageReview();updateJobCreateButton();}
+  function createProjectFromJobMessage(){
+    if($('#jobReviewPanel').hidden||!$('#jobDraftApproval').checked){toast('Review the draft and approve project creation first.');return;}
+    const scope=$('#jobReviewedScope').value,parsed=confirmedJobParse();
+    let record;try{record=JobMessageEstimator.buildProjectDraft({id:uid(),title:$('#jobProjectTitle').value,scope,materialPayer:$('#jobMaterialPayer').value,parsed,planning:jobPlanningInputs()});}catch(error){toast(error.message);return;}
+    ensureProjectOps(record);db.projects.unshift(record);if(!save())return;$('#jobMessageDialog').close();renderAll();switchView('projects');toast('Lead project saved with only confirmed candidates in preliminary labor notes. No agreed price was recorded.');
+  }
   const material = id => db.materials.find(x=>x.id===id) || db.materials[0];
   const project = id => db.projects.find(x=>x.id===id);
   const contact = id => db.contacts.find(x=>x.id===id);
@@ -740,7 +797,7 @@
   document.addEventListener('click',ev=>{
     const nav=ev.target.closest('[data-view]');if(nav){switchView(nav.dataset.view);return;}
     const go=ev.target.closest('[data-go]');if(go){switchView(go.dataset.go);return;}
-    const action=ev.target.closest('[data-action]');if(action){const a=action.dataset.action;if(a==='new-project')openDialog('project');if(a==='new-contact')openDialog('contact','',{role:action.dataset.role||'Lead'});if(a==='new-event')openDialog('event');if(a==='new-email')switchView('mail');if(a==='new-room')openDialog('room','',{projectId:selectedLayoutProject});return;}
+    const action=ev.target.closest('[data-action]');if(action){const a=action.dataset.action;if(a==='new-project')openDialog('project');if(a==='describe-job')openJobMessageDialog();if(a==='new-contact')openDialog('contact','',{role:action.dataset.role||'Lead'});if(a==='new-event')openDialog('event');if(a==='new-email')switchView('mail');if(a==='new-room')openDialog('room','',{projectId:selectedLayoutProject});return;}
     const dp=ev.target.closest('[data-delete-project]');if(dp){deleteThing('project',dp.dataset.deleteProject);return;}
     const ep=ev.target.closest('[data-edit-project]');if(ep){openDialog('project',ep.dataset.editProject);return;}
     const dc=ev.target.closest('[data-delete-contact]');if(dc){deleteThing('contact',dc.dataset.deleteContact);return;}
@@ -788,6 +845,17 @@
   $('#dialogForm').addEventListener('submit',saveDialog);
   $('#closeDialog').addEventListener('click',()=>$('#appDialog').close());
   $('#cancelDialog').addEventListener('click',()=>$('#appDialog').close());
+  $('#closeJobMessage').addEventListener('click',()=>$('#jobMessageDialog').close());
+  $('#cancelJobMessage').addEventListener('click',()=>$('#jobMessageDialog').close());
+  $('#reviewJobMessage').addEventListener('click',reviewJobMessage);
+  $('#createJobFromMessage').addEventListener('click',createProjectFromJobMessage);
+  $('#jobMessageInput').addEventListener('input',()=>{$('#jobReviewPanel').hidden=true;$('#jobReviewedScope').value='';$('#jobProjectTitle').value='';$('#jobDraftApproval').checked=false;updateJobCreateButton();});
+  $('#jobProjectTitle').addEventListener('input',updateJobCreateButton);
+  $('#jobMaterialPayer').addEventListener('change',()=>{$('#jobDraftApproval').checked=false;updateJobCreateButton();});
+  $('#jobReviewedScope').addEventListener('input',()=>{$('#jobDraftApproval').checked=false;$$('[data-job-task-confirm]').forEach(input=>input.checked=false);renderJobPlanningRates(JobMessageEstimator.parseJobDescription($('#jobReviewedScope').value));updateJobCreateButton();});
+  $('#jobMessageFindings').addEventListener('change',event=>{if(!event.target.matches('[data-job-task-confirm]'))return;$('#jobDraftApproval').checked=false;renderJobPlanningRates(JobMessageEstimator.parseJobDescription($('#jobReviewedScope').value));updateJobCreateButton();});
+  $('#jobPlanningRates').addEventListener('input',event=>{if(event.target.matches('[data-plan-qty],[data-plan-rate]')){$('#jobDraftApproval').checked=false;renderJobPlanningTotals();updateJobCreateButton();}});
+  $('#jobDraftApproval').addEventListener('change',updateJobCreateButton);
   $('#photosDialog').addEventListener('close',()=>{activePhotoProjectId='';activeWarrantyPhotoId='';});
   $('#closePhotosDialog').addEventListener('click',()=>$('#photosDialog').close());
   $('#closePhotosDone').addEventListener('click',()=>$('#photosDialog').close());
@@ -832,7 +900,7 @@
     savedDriveState.lastStatus={kind,message,at:new Date().toISOString()};persistDriveState();
   }
   function dirtyWorkspaceUi(){
-    if($('#appDialog')?.open||$('#photosDialog')?.open||estimateFormDraft)return true;
+    if($('#appDialog')?.open||$('#photosDialog')?.open||$('#jobMessageDialog')?.open||estimateFormDraft)return true;
     if(lastEstimate){const dirty=savedEstimateSnapshot===null||JSON.stringify(lastEstimate)!==savedEstimateSnapshot||(homeDepotDraft.estimateId===lastEstimate.id&&homeDepotDraft.text.trim());if(dirty)return true;}
     return false;
   }

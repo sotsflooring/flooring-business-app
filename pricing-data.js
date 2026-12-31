@@ -1,6 +1,87 @@
 window.SOTS_PRICE_DATA_META = {
   checkedOn: '2026-12-29',
-  method: 'Planning benchmark = arithmetic midpoint of the observed material-only low/high examples shown for each material. These are not statistical statewide averages. Product specs vary; confirm current local price, tax, and stock.'
+  method: 'Planning benchmark = arithmetic midpoint of the observed material-only low/high examples shown for each material. These are not statistical statewide averages. Product specs vary; confirm current local price, tax, and stock.',
+  installedBenchmark: {
+    checkedOn: '2026-12-31',
+    label: 'SOTS planning benchmark · not a measured Michigan market average',
+    formula: 'Partner labor midpoint = (company sheet low + high) / 2. Internal base = current SOTS material planning value + partner labor midpoint. Public midpoint = equal-weight mean of selected published installed-range midpoints. SOTS benchmark = (internal base + public midpoint) / 2. Calculations use unrounded inputs; display rounds to cents.',
+    limitations: [
+      'No supplied source establishes a statistically representative Michigan statewide contractor-price average. Published guides and models have differing geography, product grade, dates, and inclusions.',
+      'A statewide or local market average requires at least three recent written quotes with matching work scope. Until then, use this only as a SOTS planning composite, not a customer quote or guaranteed rate.',
+      'Removal, major substrate work, leveling, moisture mitigation, stairs, furniture handling, trim, taxes, and other extras are excluded when the comparator separates them or the scope is unclear; itemize and verify for each job.'
+    ],
+    categories: [
+      {
+        id: 'lvp', name: 'LVP / LVT', materialId: 'lvp', laborId: 'lvp', confidence: 'Low–moderate',
+        note: 'Michigan published estimates and a national LVP/LVT guide; sources are not a contractor survey. Removal, subfloor repairs/leveling, stairs, trim, waste, and moisture mitigation are usually separate or vary by source.',
+        externalRanges: [
+          { source: 'Michigan Home Calcs', region: 'Michigan', low: 4.50, high: 10.50, url: 'https://michiganhomecalcs.com/tools/flooring-cost-calculator', scope: 'Installed materials + labor; page says removal, repairs, stairs, and trim are additional; no sample/method details.' },
+          { source: 'Renova Floors', region: 'Metro Detroit, MI', low: 5, high: 9, url: 'https://renovafloors.com/flooring-cost-guide-metro-detroit', scope: 'Straightforward installed materials + professional labor; prep and removal are quote factors, not clearly included.' },
+          { source: 'Biddaro', region: 'Detroit, MI', low: 3, high: 8, url: 'https://www.biddaro.com/us/cost/flooring/detroit', scope: 'Published installed range; removal and leveling are listed separately; sample method is limited.' },
+          { source: 'The Home Depot', region: 'National', low: 5, high: 9, url: 'https://www.homedepot.com/services/c/cost-install-vinyl-floors/c1e5c4c07', scope: 'Explicitly covers LVP/LVT; materials + labor; removal and leveling may be additional.' }
+        ]
+      },
+      {
+        id: 'laminate', name: 'Laminate', materialId: 'laminate', laborId: 'laminate', confidence: 'Low–medium',
+        note: 'Michigan model guides and national estimates; base underlayment and standard-install assumptions differ. A Detroit demolition-including example was excluded from this composite.',
+        externalRanges: [
+          { source: 'Michigan Home Calcs', region: 'Michigan', low: 3.50, high: 8, url: 'https://michiganhomecalcs.com/tools/flooring-cost-calculator', scope: 'Installed materials + labor; removal, subfloor repair/leveling, and trim extra; method not disclosed.' },
+          { source: 'BuildCost', region: 'Michigan model', low: 2.69, high: 7.80, url: 'https://buildcost.io/projects/flooring/michigan', scope: 'Installed materials + labor; removal, subfloor repair, and underlayment are listed as extra.' },
+          { source: 'HomeGuide', region: 'National', low: 4, high: 14, url: 'https://homeguide.com/costs/cost-to-install-laminate-flooring', scope: 'Flooring/underlayment materials + labor/supplies; removal and repairs may be additional.' },
+          { source: 'Homewyse', region: 'National', low: 6.91, high: 11.81, url: 'https://www.homewyse.com/services/cost_to_install_laminate_flooring.html', scope: 'Residential mid-range basic install includes material, basic labor, supplies, equipment; removal optional.' }
+        ]
+      },
+      {
+        id: 'engineered', name: 'Engineered hardwood', materialId: 'engineered', laborId: 'engineered', confidence: 'Medium–low',
+        note: 'Includes a Michigan model, two Detroit-area guides, and a national estimate; method, underlayment, and routine-prep assumptions differ.',
+        externalRanges: [
+          { source: 'BuildCost', region: 'Michigan model', low: 5.76, high: 11, url: 'https://buildcost.io/projects/flooring/michigan', scope: 'Installed materials + labor; removal, repairs/leveling, and moisture barrier/underlayment listed separately.' },
+          { source: 'Renova Floors', region: 'Metro Detroit, MI', low: 6, high: 10, url: 'https://renovafloors.com/flooring-cost-guide-metro-detroit', scope: 'Straightforward installed materials + professional labor; prep/underlayment details limited.' },
+          { source: 'Biddaro', region: 'Detroit, MI', low: 6, high: 14, url: 'https://www.biddaro.com/us/cost/flooring/detroit', scope: 'Installed range; removal and subfloor repair/leveling listed separately.' },
+          { source: 'Homewyse', region: 'National', low: 8.25, high: 13.32, url: 'https://www.homewyse.com/services/cost_to_install_engineered_wood_floor.html', scope: 'Basic mid-range install includes material, labor, recommended underlayment, supplies, and equipment; removal optional.' }
+        ]
+      },
+      {
+        id: 'solid', name: 'Solid hardwood', materialId: 'solid', laborId: 'solid', confidence: 'Low–moderate',
+        note: 'Only one eligible Metro Detroit installed range was found; the second is general U.S. guidance. Removal, prep, unfinished-board sanding/finish, and moisture barriers vary.',
+        externalRanges: [
+          { source: 'Renova Floors', region: 'Metro Detroit, MI', low: 7, high: 12, url: 'https://renovafloors.com/flooring-cost-guide-metro-detroit', scope: 'Straightforward installed materials + professional labor; removal/prep inclusion not fully specified.' },
+          { source: 'Seta Hardwood Flooring', region: 'General U.S. guide', low: 9, high: 20, url: 'https://www.setahardwoodflooring.com/post/solid-hardwood-floor-installation-cost', scope: 'Solid hardwood material + nail-down labor; finishing unfinished boards, removal, repairs, and moisture barrier listed separately.' }
+        ]
+      },
+      {
+        id: 'carpet', name: 'Broadloom carpet', materialId: 'carpet', laborId: 'carpet', confidence: 'Low–medium',
+        note: 'The Michigan model does not specify pad inclusion; national and Denver-area guides include carpet, pad, and labor. Formats and exclusions vary.',
+        externalRanges: [
+          { source: 'BuildCost', region: 'Michigan model', low: 1.73, high: 6, url: 'https://buildcost.io/projects/flooring/michigan', scope: 'Installed materials + labor; carpet-pad inclusion is not specified.' },
+          { source: 'ConsumerAffairs', region: 'National', low: 3, high: 12, url: 'https://www.consumeraffairs.com/homeowners/carpet-installation-cost.html', scope: 'Broad carpet guide; carpet/pad materials + labor; removal and repairs are separate.' },
+          { source: 'Carpet Exchange', region: 'Denver / Front Range', low: 2, high: 8, url: 'https://carpetexchange.com/flooring-school/carpet-installation-cost', scope: 'Carpet + padding + labor; removal and subfloor repairs usually extra.' }
+        ]
+      },
+      {
+        id: 'sheet-vinyl', name: 'Residential sheet vinyl', materialId: 'sheet-vinyl', laborId: 'sheetVinyl', confidence: 'No SOTS composite',
+        note: 'Company labor is blank, so no internal base or SOTS benchmark is calculated. No Michigan-only clean base-install range was verified; the public national reference is shown separately.',
+        externalRanges: [],
+        publicReference: { source: 'Homewyse', region: 'National', low: 3.78, high: 5.25, url: 'https://www.homewyse.com/services/cost_to_install_sheet_vinyl_flooring.html', scope: 'Basic sheet-vinyl material, labor, supplies, and equipment; removal is optional/separate.' }
+      },
+      {
+        id: 'ceramic', name: 'Ceramic floor tile', materialId: 'ceramic', laborId: 'tile', confidence: 'Low–moderate',
+        note: 'Two sparse Michigan/Detroit ProMatcher references and a higher, more detailed national Homewyse package. ProMatcher pages have limited date/method detail; the Detroit support example is from 2021.',
+        externalRanges: [
+          { source: 'ProMatcher', region: 'Michigan', low: 5.89, high: 7.51, url: 'https://tile.promatcher.com/cost/michigan.aspx', scope: 'Includes labor and mid-grade tile; setting-materials, prep, and removal details limited; removal listed separately.' },
+          { source: 'ProMatcher', region: 'Detroit, MI', low: 5.95, high: 7.59, url: 'https://tile.promatcher.com/cost/detroit-mi-tile-costs-prices.aspx', scope: 'Includes labor and mid-grade tile; page undated and supporting installation entry is dated 2021.' },
+          { source: 'Homewyse', region: 'National', low: 16.38, high: 20.21, url: 'https://www.homewyse.com/services/cost_to_install_ceramic_floor_tile.html', scope: 'Basic ceramic tile package includes material, labor, supplies, and equipment; existing-floor removal excluded.' }
+        ]
+      },
+      {
+        id: 'porcelain', name: 'Porcelain floor tile', materialId: 'porcelain', laborId: 'tile', confidence: 'Low',
+        note: 'No Michigan porcelain-only installed range was found. One national porcelain-specific range is used as a public comparator; this is not local pricing.',
+        externalRanges: [
+          { source: 'Tile Outlets', region: 'National', low: 15, high: 25, url: 'https://tileoutlets.com/blogs/guide/tile-cost-per-square-foot-installed', scope: 'Porcelain floor estimate includes tile, labor, and typical setting materials; prep, leveling, waterproofing, and demo can add.' }
+        ]
+      }
+    ]
+  }
 };
 window.SOTS_PRICE_DATA = [
   {
@@ -108,3 +189,16 @@ window.SOTS_PRICE_DATA = [
     ]
   }
 ];
+
+window.SOTS_PRICE_CALCULATIONS = {
+  calculateInstalledBenchmark(category, materialInput, labor) {
+    const num = value => value !== '' && value != null && Number.isFinite(Number(value)) ? Number(value) : null;
+    const materialValue = num(materialInput), low = num(labor?.low), high = num(labor?.high);
+    const laborMid = low !== null && high !== null ? (low + high) / 2 : null;
+    const ranges = (category?.externalRanges || []).filter(item => num(item.low) !== null && num(item.high) !== null);
+    const publicMid = ranges.length ? ranges.reduce((sum, item) => sum + (Number(item.low) + Number(item.high)) / 2, 0) / ranges.length : null;
+    const internalBase = materialValue !== null && laborMid !== null ? materialValue + laborMid : null;
+    const benchmark = internalBase !== null && publicMid !== null ? (internalBase + publicMid) / 2 : null;
+    return { materialValue, laborMid, publicMid, internalBase, benchmark, ranges, publicReference: category?.publicReference || null };
+  }
+};

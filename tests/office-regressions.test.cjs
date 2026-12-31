@@ -7,6 +7,9 @@ const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const styles = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 const driveSync = fs.readFileSync(path.join(__dirname, '..', 'drive-sync.js'), 'utf8');
+const business = fs.readFileSync(path.join(__dirname, '..', 'business-systems.js'), 'utf8');
+const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.webmanifest'), 'utf8'));
+const serviceWorker = fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8');
 
 test('projects allow an unset client and payer without deriving a client from a partner', () => {
   const saveDialog = app.slice(app.indexOf('function saveDialog'), app.indexOf('function deleteThing'));
@@ -46,12 +49,61 @@ test('linked project context is shown in partners and linked schedule events wit
 });
 
 test('modified app script is cache-busted', () => {
-  assert.match(html, /app\.js\?v=office-workflows-drive-folders-20261230/);
-  assert.match(html, /styles\.css\?v=office-integrated-workflows-20261230/);
+  assert.match(html, /app\.js\?v=company-os-20261231-v4/);
+  assert.match(html, /styles\.css\?v=company-os-20261231-v1/);
+  assert.match(html, /drive-sync\.js\?v=office-business-paperwork-20261230-v3/);
+  assert.match(html, /pricing-data\.js\?v=company-os-20261231-v2/);
+  assert.match(html, /gmail-integration\.js\?v=sots-gmail-20261231-v4/);
+  assert.match(html, /business-systems\.js\?v=company-os-20261231-v3/);
+  assert.match(html, /company-assistant\.js\?v=company-os-20261231-v3/);
+  assert.match(html, /job-message\.js\?v=office-job-message-20261230-v3/);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8'), /sots-flooring-company-os-v6/);
+});
+
+test('Company Assistant can route directly to Team & HR without being intercepted as an office tab click', () => {
+  assert.match(html, /data-view="office" data-office-tab="team">Open Team & HR desk/);
+  const navigation = app.indexOf("const nav=ev.target.closest('[data-view]')");
+  const officeTabHandler = app.indexOf('handleTabClick(ev)', navigation);
+  assert.ok(navigation >= 0 && officeTabHandler > navigation);
+  assert.match(app, /nav\.dataset\.officeTab\)window\.SotsBusinessSystems\?\.setTab\(nav\.dataset\.officeTab\)/);
+});
+
+test('installable offline app manifest and service worker include the local runtime assets', () => {
+  assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.short_name, 'SOTS Office');
+  assert.deepEqual(manifest.icons.map(icon => icon.sizes), ['192x192', '512x512']);
+  assert.match(html, /rel="manifest" href="manifest\.webmanifest"/);
+  for (const asset of ['index.html', 'styles.css', 'app.js', 'job-message.js', 'business-systems.js', 'company-assistant.js', 'logo.webp']) {
+    assert.match(serviceWorker, new RegExp(`\\./${asset.replace('.', '\\\.')}`));
+  }
+  assert.match(serviceWorker, /new URL\(self\.registration\.scope\)/);
+  assert.match(serviceWorker, /STATIC_PATHS\.map\(path => new URL/);
+  assert.match(serviceWorker, /request\.mode === 'navigate'/);
+  assert.match(serviceWorker, /caches\.match\(INDEX_URL\)/);
+  for (const icon of ['icons/icon-192.png', 'icons/icon-512.png']) assert.ok(fs.existsSync(path.join(__dirname, '..', icon)));
+});
+
+test('five business-system panels are integrated in the SPA and old schedule/mail links route to the workflow tab', () => {
+  for (const tab of ['bookkeeping', 'payments', 'paperwork', 'growth', 'workflow']) {
+    assert.match(html, new RegExp(`data-office-tab="${tab}"`));
+    assert.match(html, new RegExp(`data-office-panel="${tab}"`));
+  }
+  assert.match(app, /if\(name==='schedule'\|\|name==='mail'\)\{name='office';window\.SotsBusinessSystems\?\.setTab\('workflow'\);\}/);
+  assert.match(app, /ensureBusinessArrays\(structuredClone\(incoming\)\)/, 'Drive restores receive empty arrays for legacy records');
+  assert.match(app, /db=ensureBusinessArrays\(incoming\)/, 'cross-tab updates receive empty arrays for legacy records');
+});
+
+test('review and referral follow-ups prepare drafts only and never send outbound messages automatically', () => {
+  assert.match(business, /ctx\.switchView\('mail'\)/);
+  assert.match(business, /Draft prepared for your review\. Nothing was sent\./);
+  assert.doesNotMatch(business, /fetch\s*\(/);
+  assert.match(html, /These reminders never send anything automatically/);
 });
 
 test('mobile project labels shrink within their grid column', () => {
   assert.match(styles, /\.project-main>span:last-child\{min-width:0;flex:1\}/);
+  assert.match(styles, /\.office-panel-heading h2\{font-size:18px\}/);
+  assert.doesNotMatch(styles, /\.business-panel-heading h2/);
 });
 
 test('delete controls cover every requested record type and preserve cross-page references safely', () => {
@@ -101,7 +153,7 @@ test('partner referral scorecard tracks qualified weekly leads and collected lab
 test('Drive folders and project-stage attachment sync are app scoped', () => {
   assert.match(app, /syncProjectAttachments\(db\)/);
   assert.match(app, /organizeSnapshots\(\)/);
-  assert.match(html, /drive-folders-20261230/);
+  assert.match(html, /drive-sync\.js\?v=office-business-paperwork-20261230-v3/);
 });
 
 

@@ -227,6 +227,21 @@ test('snapshots cannot omit legacy inventory or include malformed project or inv
   assert.equal(validSnapshot(malformedInventory), false);
 });
 
+test('legacy workspaces may omit new business arrays while valid business records are accepted', () => {
+  const data = workspace('Business-system job', 'business-job');
+  const snapshot = { format: 1, appId: APP_ID, id: 'business-snapshot', parents: [], createdAt: new Date().toISOString(), dataHash: 'a'.repeat(64), data };
+  assert.equal(validSnapshot(snapshot), true, 'old snapshots remain restorable without the new arrays');
+  data.transactions = [{ id: 'tx-1', type: 'expense', category: 'materials', date: '2026-12-30', amount: 45.5, description: 'Adhesive', projectId: 'business-job' }];
+  data.invoices = [{ id: 'inv-1', projectId: 'business-job', number: 'SOTS-1', date: '2026-12-30', amount: 300, description: 'Carpet installation', dueDate: '2027-01-10' }];
+  data.payments = [{ id: 'pay-1', projectId: 'business-job', date: '2026-12-30', amount: 100, kind: 'deposit', invoiceId: 'inv-1', method: 'check' }];
+  data.documents = [{ id: 'doc-1', title: 'Synthetic agreement', category: 'agreement', date: '2026-12-30', projectId: 'business-job', fileName: 'agreement.pdf', mimeType: 'application/pdf', size: 2500, driveFileId: 'drive-doc-1', previousFileIds: [] }];
+  data.growthTasks = [{ id: 'growth-1', title: 'Check local listing', kind: 'Local visibility', dueDate: '2027-01-05', status: 'pending' }];
+  assert.equal(validSnapshot(snapshot), true, 'new business-system records are accepted in the same workspace snapshot');
+  const malformed = structuredClone(snapshot);
+  malformed.data.documents[0].size = -1;
+  assert.equal(validSnapshot(malformed), false, 'invalid business-document metadata is rejected');
+});
+
 test('app-tagged Drive files with unexpected MIME types stop the scan as an integrity error', async () => {
   let requests = 0;
   const drive = new GoogleDriveApi({
@@ -273,9 +288,38 @@ test('Drive creates app-only folders and stores each project photo under its job
   assert.equal(created[1].parents[0],created[0].id);assert.equal(created[2].parents[0],created[0].id);assert.equal(created[3].parents[0],created[2].id);assert.equal(created[4].parents[0],created[3].id);
 });
 
-test('app-owned folders and image attachments do not enter the snapshot history scan', async () => {
-  const drive=new GoogleDriveApi({token:async()=>'test-token',fetcher:async()=>({ok:true,json:async()=>({files:[{id:'folder',mimeType:'application/vnd.google-apps.folder',appProperties:{sotsApp:APP_ID,sotsPurpose:'root-folder'}},{id:'photo',mimeType:'image/jpeg',appProperties:{sotsApp:APP_ID,sotsPurpose:'project-attachment'}}]})})});
+test('app-owned folders, project attachments, and business paperwork do not enter snapshot history scans', async () => {
+  const drive=new GoogleDriveApi({token:async()=>'test-token',fetcher:async()=>({ok:true,json:async()=>({files:[{id:'folder',mimeType:'application/vnd.google-apps.folder',appProperties:{sotsApp:APP_ID,sotsPurpose:'root-folder'}},{id:'photo',mimeType:'image/jpeg',appProperties:{sotsApp:APP_ID,sotsPurpose:'project-attachment'}},{id:'document',mimeType:'application/pdf',appProperties:{sotsApp:APP_ID,sotsPurpose:'business-document',documentId:'doc-1'}}]})})});
   assert.deepEqual(await drive.list(),[]);
+});
+
+test('business paperwork uploads into its app-owned Drive category folder with metadata only returned to the workspace', async () => {
+  const created = [], uploads = [];
+  const drive = new GoogleDriveApi({ token: async () => 'test-token', fetcher: async (url, options = {}) => {
+    if (String(url).includes('/upload/drive/v3/files')) {
+      uploads.push(await options.body.text());
+      return { ok: true, json: async () => ({ id: 'paperwork-file-1', name: 'agreement.pdf' }) };
+    }
+    if (String(url).includes('/drive/v3/files?') && options.method === 'POST') {
+      const metadata = JSON.parse(options.body), file = { ...metadata, id: `folder-${created.length + 1}` };
+      created.push(file); return { ok: true, json: async () => file };
+    }
+    if (String(url).includes('/drive/v3/files?')) return { ok: true, json: async () => ({ files: [] }) };
+    throw new Error(`Unexpected request ${url}`);
+  } });
+  const file = { size: 7, type: 'application/pdf', name: 'agreement.pdf', arrayBuffer: async () => Uint8Array.from([37, 80, 68, 70, 45, 49, 46]).buffer };
+  const record = { id: 'doc-1', category: 'agreement', date: '2026-12-30', title: 'Synthetic agreement', projectId: 'job-1' };
+  const uploaded = await drive.uploadBusinessDocument(file, record);
+  assert.equal(uploaded.id, 'paperwork-file-1');
+  assert.deepEqual(created.map(item => item.name), ['Swords of the Spirit Flooring Office', 'Workspace Snapshots', 'Project Attachments', 'Business Paperwork', 'agreement']);
+  assert.equal(created[3].parents[0], created[0].id, 'paperwork folder is inside the app-owned root');
+  assert.equal(created[4].parents[0], created[3].id, 'document category folder is inside Business Paperwork');
+  assert.equal(created[4].appProperties.sotsPurpose, 'business-paperwork-category');
+  assert.equal(uploads.length, 1);
+  assert.match(uploads[0], /sotsPurpose.*business-document/);
+  assert.match(uploads[0], /documentId.*doc-1/);
+  assert.match(uploads[0], /projectId.*job-1/);
+  assert.match(uploads[0], /Synthetic agreement/);
 });
 
 test('custom Drive file fields include nextPageToken and continue to later pages', async () => {

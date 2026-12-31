@@ -30,11 +30,20 @@
   const validEvent = item => hasText(item, 'id') && hasText(item, 'title') && hasText(item, 'date');
   const validMailLog = item => hasText(item, 'id') && hasText(item, 'date') && ['contact','subject','body'].every(key => item[key] === undefined || typeof item[key] === 'string');
   const validMaterial = item => hasText(item, 'id') && hasText(item, 'product') && (typeof item.price === 'number' || (typeof item.price === 'string' && item.price.trim() !== '')) && Number.isFinite(Number(item.price)) && Number(item.price) >= 0;
+  const validAmount = value => (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) && Number.isFinite(Number(value)) && Number(value) >= 0;
+  const validTransaction = item => hasText(item, 'id') && ['income','expense'].includes(item.type) && hasText(item, 'category') && hasText(item, 'date') && validAmount(item.amount) && hasText(item, 'description') && ['payee','projectId','receiptDocumentId'].every(key => item[key] === undefined || typeof item[key] === 'string');
+  const validInvoice = item => hasText(item, 'id') && hasText(item, 'projectId') && hasText(item, 'number') && hasText(item, 'date') && validAmount(item.amount) && hasText(item, 'description') && ['dueDate','notes'].every(key => item[key] === undefined || typeof item[key] === 'string');
+  const validPayment = item => hasText(item, 'id') && hasText(item, 'projectId') && hasText(item, 'date') && validAmount(item.amount) && ['payment','deposit'].includes(item.kind) && ['invoiceId','method','description'].every(key => item[key] === undefined || typeof item[key] === 'string');
+  const validDocument = item => hasText(item, 'id') && hasText(item, 'title') && hasText(item, 'category') && hasText(item, 'date') && ['projectId','contactId','expiresOn','fileName','mimeType','driveFileId','notes'].every(key => item[key] === undefined || typeof item[key] === 'string') && (item.size === undefined || (Number.isFinite(Number(item.size)) && Number(item.size) >= 0)) && (item.previousFileIds === undefined || (Array.isArray(item.previousFileIds) && item.previousFileIds.every(id => typeof id === 'string')));
+  const validGrowthTask = item => hasText(item, 'id') && hasText(item, 'title') && ['pending','done'].includes(item.status) && ['kind','dueDate','notes'].every(key => item[key] === undefined || typeof item[key] === 'string');
   const validRate = item => hasText(item, 'name') && ['low','high'].every(key => item[key] === undefined || item[key] === null || (Number.isFinite(Number(item[key])) && Number(item[key]) >= 0));
   const validRates = rates => isRecord(rates) && Object.values(rates).every(item => isRecord(item) && validRate(item));
   const validWorkspace = data => isRecord(data) && typeof data.demo === 'boolean' &&
     validRecordList(data.projects, validProject) && validRecordList(data.contacts, validContact) && validRecordList(data.events, validEvent) &&
     validRecordList(data.mailLog, validMailLog) && validRecordList(data.materials, validMaterial) && validRecordList(data.inventory, item => Object.keys(item).length > 0) &&
+    (data.transactions === undefined || validRecordList(data.transactions, validTransaction)) && (data.invoices === undefined || validRecordList(data.invoices, validInvoice)) &&
+    (data.payments === undefined || validRecordList(data.payments, validPayment)) && (data.documents === undefined || validRecordList(data.documents, validDocument)) &&
+    (data.growthTasks === undefined || validRecordList(data.growthTasks, validGrowthTask)) &&
     isRecord(data.labor) && validRates(data.labor.install) && validRates(data.labor.removal) && isRecord(data.settings) &&
     (data.pricingVersion === undefined || typeof data.pricingVersion === 'string');
   const validSnapshot = item => isRecord(item) && item.format === FORMAT && item.appId === APP_ID &&
@@ -89,6 +98,7 @@
       if(!id)throw new Error(`Could not create the Drive folder: ${name}`);this.folderCache.set(cacheKey,id);return id;
     }
     async ensureFolderStructure(){const root=await this.ensureFolder('Swords of the Spirit Flooring Office','root-folder');const snapshots=await this.ensureFolder('Workspace Snapshots','snapshot-folder',root);const attachments=await this.ensureFolder('Project Attachments','attachments-folder',root);return {root,snapshots,attachments};}
+    async uploadBusinessDocument(file,record){if(!file||!record?.id)throw new Error('Choose a document file and a saved paperwork record.');if(!Number.isFinite(Number(file.size))||Number(file.size)>20*1024*1024)throw new Error('Choose a document no larger than 20 MB.');if(typeof file.arrayBuffer!=='function')throw new Error('This browser cannot read the selected document file.');const folders=await this.ensureFolderStructure(),paperwork=await this.ensureFolder('Business Paperwork','business-paperwork-folder',folders.root),category=String(record.category||'other').replace(/[^a-z0-9-]/gi,'-').slice(0,40)||'other',categoryFolder=await this.ensureFolder(category,'business-paperwork-category',paperwork,{category}),mime=String(file.type||'application/octet-stream'),bytes=new Uint8Array(await file.arrayBuffer()),boundary=`sots_${crypto.randomUUID().replace(/-/g,'')}`,clean=value=>String(value||'').replace(/[\/\\]/g,'-').replace(/[\r\n]/g,' ').slice(0,90),name=`${String(record.date||'undated').slice(0,10)} - ${clean(record.title||'Business document')} - ${clean(file.name||'document')}`.slice(0,180),metadata={name,mimeType:mime,parents:[categoryFolder],appProperties:{sotsApp:APP_ID,sotsPurpose:'business-document',documentId:String(record.id),category,projectId:String(record.projectId||'')}};const body=new Blob([`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,`--${boundary}\r\nContent-Type: ${mime}\r\n\r\n`,bytes,`\r\n--${boundary}--`],{type:`multipart/related; boundary=${boundary}`});const response=await this.request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,parents,appProperties',{method:'POST',headers:{'Content-Type':`multipart/related; boundary=${boundary}`},body});const uploaded=await response.json();if(!uploaded?.id)throw new Error('Google Drive did not return a file ID.');return uploaded;}
     async list() {
       const files = [];
       let pageToken = '';
@@ -108,7 +118,7 @@
       const snapshots = [];
       for (const file of files) {
         if (file.appProperties?.sotsApp !== APP_ID) continue;
-        if (file.mimeType === 'application/vnd.google-apps.folder' || file.appProperties?.sotsPurpose === 'project-attachment') continue;
+        if (file.mimeType === 'application/vnd.google-apps.folder' || ['project-attachment','business-document'].includes(file.appProperties?.sotsPurpose)) continue;
         if (file.mimeType !== 'application/json') throw new Error('Drive history contains an app-tagged file with an unexpected type. Sync paused; no files were overwritten.');
         if (Number(file.size) > MAX_SNAPSHOT_BYTES) throw new Error('A Drive snapshot is too large to safely load here. No data was changed.');
         const response = await this.request(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`);

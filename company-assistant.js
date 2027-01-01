@@ -170,7 +170,41 @@
   function playbookResult(item) {
     return result(`${item.title}:\n${item.steps.map((step, index) => `${index + 1}. ${step}`).join('\n')}`, item.view, item.officeTab || '', sources[item.key] || []);
   }
-  function reply(question, db = {}, today = new Date().toISOString().slice(0, 10)) {
+  function parseActionIntent(question) {
+    const source = String(question || '').trim();
+    const command = source.match(/^\s*(?:(?:please|can you|could you|would you|i need you to|i want you to|i want to|i need to)\s+)*(create|add|new|start|make|record|log|schedule|edit|update|change|modify|revise|delete|remove|erase|complete|finish|mark)\b/i);
+    if (!command) return null;
+    const word = command[1].toLowerCase();
+    const operation = ['edit', 'update', 'change', 'modify', 'revise'].includes(word) ? 'edit'
+      : ['delete', 'remove', 'erase'].includes(word) ? 'delete'
+        : ['complete', 'finish', 'mark'].includes(word) ? 'complete' : 'create';
+    const entityMatchers = [
+      ['paymentSettings', /\b(?:payment links?|cashtag|square link)\b/i],
+      ['teamTask', /\b(?:team\s+)?(?:task|checklist item)\b/i],
+      ['growthTask', /\b(?:growth|visibility|lead[- ]generation)\s+(?:action|task)\b/i],
+      ['transaction', /\b(?:bookkeeping record|transaction|expense|income record|income entry)\b/i],
+      ['crewSupply', /\b(?:crew supply|internal supply|crew item|tool list item)\b/i],
+      ['materialLine', /\b(?:estimate material|material line|material item)\b/i],
+      ['email', /\b(?:communication note|email note|mail note)\b/i],
+      ['paperwork', /\b(?:paperwork|document|receipt record)\b/i],
+      ['payment', /\bpayment(?: record)?\b/i],
+      ['invoice', /\binvoice\b/i],
+      ['estimate', /\b(?:estimate|quote)\b/i],
+      ['room', /\b(?:rooms?|layouts?|measurements?)\b/i],
+      ['event', /\b(?:calendar event|schedule event|appointment|visit|event|schedule)\b/i],
+      ['contact', /\b(?:client|customer|lead|partner|contact)\b/i],
+      ['project', /\b(?:project|job)\b/i],
+      ['photo', /\b(?:photo|picture|image|media|issue report|error report)\b/i]
+    ];
+    const matches = entityMatchers.flatMap(([entity, pattern]) => {
+      const match = pattern.exec(source);
+      return match ? [{ entity, index: match.index }] : [];
+    }).sort((a, b) => a.index - b.index);
+    if (!matches.length) return null;
+    const roleHint = /\bpartner\b/i.test(source) ? 'Partner' : /\bclient|customer\b/i.test(source) ? 'Client' : /\blead\b/i.test(source) ? 'Lead' : '';
+    return { operation, entity: matches[0].entity, roleHint };
+  }
+  function reply(question, db = {}, today = new Date().toISOString().slice(0, 10), context = {}) {
     const q = String(question || '').trim().toLowerCase();
     if (!q) return result('Ask about the next action, a saved job, a lead follow-up, the schedule, recorded balances, or an operating playbook.');
     const projects = list(db, 'projects');
@@ -179,6 +213,10 @@
     const tasks = list(db, 'teamTasks');
     const events = list(db, 'events');
 
+    if (/\b(?:this page|on this page|help here|what can you do here)\b/.test(q)) {
+      const page = context?.label || 'this page';
+      return result(`${page}: I can answer workspace questions here, and you can ask me to create, edit, or delete supported records without leaving this page. For an edit, name the record and include changes as field=value; deletions show the app’s confirmation first.`, context?.view || 'assistant', context?.officeTab || '');
+    }
     if (/onboard|new hire|new-hire|orientation|first week/.test(q)) {
       return result(`Role-based onboarding checklist:\n${onboardingSteps.map((step, index) => `${index + 1}. ${step}`).join('\n')}\n\nUse the Team & HR desk to create these as trackable tasks.`, 'office', 'team', sources.safety);
     }
@@ -256,11 +294,25 @@
       if (answer.officeTab) button.dataset.assistantTab = answer.officeTab;
       response.append(button);
     }
+    if (answer.choices?.length) {
+      const choices = document.createElement('div'); choices.className = 'assistant-choices';
+      for (const choice of answer.choices) {
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'mini-btn assistant-choice';
+        button.textContent = choice.label;
+        button.dataset.assistantChoice = 'true'; button.dataset.assistantOperation = choice.operation;
+        button.dataset.assistantEntity = choice.entity; button.dataset.assistantId = choice.id;
+        button.dataset.assistantParentId = choice.parentId || ''; button.dataset.assistantIndex = String(choice.index ?? '');
+        button.dataset.assistantStage = choice.stage || '';
+        button.dataset.assistantQuestion = choice.question || '';
+        choices.append(button);
+      }
+      response.append(choices);
+    }
     turn.append(prompt, response); host.append(turn);
     while (host.children.length > 20) host.removeChild(host.children[0]);
     host.scrollTop = host.scrollHeight;
   }
-  const api = { reply, appendTurn, onboardingSteps, playbooks, sources };
+  const api = { reply, appendTurn, parseActionIntent, onboardingSteps, playbooks, sources };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.SotsCompanyAssistant = api;
 })();

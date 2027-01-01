@@ -46,3 +46,17 @@ test('closeout playbook covers evidence, actual warranty terms, callbacks, and s
 test('assistant uses a clear fallback for questions outside supported workflows', () => {
   assert.match(assistant.reply('Explain quantum mechanics', {}).text, /I can help with due items, active jobs, lead follow-ups/);
 });
+
+test('action parser identifies record edits, deletes, creates, and contact roles deterministically', () => {
+  assert.deepEqual(assistant.parseActionIntent('Edit project Maple kitchen town=Linden'), { operation: 'edit', entity: 'project', roleHint: '' });
+  assert.deepEqual(assistant.parseActionIntent('Delete partner Mike Rutherford'), { operation: 'delete', entity: 'contact', roleHint: 'Partner' });
+  assert.deepEqual(assistant.parseActionIntent('Create an email note subject=Measure follow-up'), { operation: 'create', entity: 'email', roleHint: '' });
+  assert.deepEqual(assistant.parseActionIntent('Delete all layouts for Maple kitchen'), { operation: 'delete', entity: 'room', roleHint: '' });
+});
+
+test('page-aware help names the current section and keeps supported edit/delete flows in place', () => {
+  const response = assistant.reply('What can you do on this page?', {}, '2026-12-31', { view: 'layouts', label: 'Layouts' });
+  assert.match(response.text, /^Layouts:/);
+  assert.match(response.text, /edit, or delete supported records without leaving this page/);
+  assert.equal(response.view, 'layouts');
+});

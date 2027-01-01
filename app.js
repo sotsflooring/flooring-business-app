@@ -624,6 +624,17 @@
       {name:'qty',label:'Quantity needed',type:'number',min:0,step:0.1,required:true,placeholder:'1'},
       {name:'unit',label:'Unit',placeholder:'pack, each, set, box…'}
     ],
+    estimate:[
+      {name:'label',label:'Estimate name',required:true},
+      {name:'room',label:'Room / work area'},
+      {name:'scope',label:'Scope',type:'textarea'},
+      {name:'town',label:'Town'},
+      {name:'address',label:'Job address'}
+    ],
+    paymentSettings:[
+      {name:'cashApp',label:'Cash App $Cashtag or link',placeholder:'$YourCashtag or https://cash.app/$…'},
+      {name:'square',label:'Square payment link',type:'url',placeholder:'https://square.link/u/…'}
+    ],
   };
   function fieldHTML(f,value=''){
     if(f.type==='section')return `<div class="dialog-section-title"><b>${esc(f.label)}</b>${f.note?`<small>${esc(f.note)}</small>`:''}</div>`;
@@ -668,10 +679,10 @@
     $('#dialogFields').innerHTML=groups.map((g,i)=>`<section class="edit-tab-panel" id="dialogPanel-${i}" role="tabpanel" aria-labelledby="dialogTab-${i}" data-edit-panel="${i}" ${i?'hidden':''}>${g.fields.map(f=>fieldHTML(f,record[f.name]??(f.name==='shape'?'rectangle':''))).join('')}</section>`).join('');
   }
   function openDialog(kind,id='',opts={}){
-    currentDialog={kind,id,opts};const config={project:['PROJECT','Project details'],contact:['CONTACT','Contact details'],event:['SCHEDULE','Calendar event'],room:['LAYOUT','Room measurements'],email:['EMAIL NOTE','Communication log'],line:['MATERIAL','Estimate material item'],crew:['CREW SUPPLY','Crew-list item']}[kind];
+    const storedEstimate=opts.projectId?project(opts.projectId)?.estimates?.find((item,index)=>opts.estimateId?item.id===opts.estimateId:index===Number(opts.estimateIndex)):null;currentDialog={kind,id,opts,savedEstimateSnapshot:storedEstimate?JSON.stringify(storedEstimate):null,recordSnapshot:opts.record?JSON.stringify(opts.record):null};const config={project:['PROJECT','Project details'],contact:['CONTACT','Contact details'],event:['SCHEDULE','Calendar event'],room:['LAYOUT','Room measurements'],email:['EMAIL NOTE','Communication log'],line:['MATERIAL','Estimate material item'],crew:['CREW SUPPLY','Crew-list item'],estimate:['ESTIMATE','Saved estimate details'],paymentSettings:['PAYMENT LINKS','Default invoice payment links']}[kind];
     $('#dialogEyebrow').textContent=config[0];$('#dialogTitle').textContent=id?`Edit ${config[1].toLowerCase()}`:`Add ${config[1].toLowerCase()}`;
     let record={};if(kind==='project')record=project(id)||{};if(kind==='contact')record=contact(id)||{};if(kind==='event')record=db.events.find(e=>e.id===id)||{};
-    if(kind==='room')record=opts.record||{surfaceType:'floor',shape:'rectangle'};if(kind==='email')record=opts.record||{};if(kind==='line')record=opts.record||{unit:'sq ft',qty:1,price:0};if(kind==='crew')record=opts.record||{qty:1,unit:'each'};
+    if(kind==='room')record=opts.record||{surfaceType:'floor',shape:'rectangle'};if(kind==='email')record=opts.record||{};if(kind==='line')record=opts.record||{unit:'sq ft',qty:1,price:0};if(kind==='crew')record=opts.record||{qty:1,unit:'each'};if(kind==='estimate')record=opts.record||{};if(kind==='paymentSettings')record=opts.record||db.invoicePaymentSettings||{};
     if(kind==='project'&&!id){record={status:'Measure scheduled',materialPayer:'',plannedDate:'',floorType:''};}
     if(kind==='contact'&&!id)record={role:opts.role||'Lead',followup:''};
     if(kind==='event'&&!id)record={kind:'measure',date:todayISO(),time:'',projectId:opts.projectId||'',location:''};
@@ -713,16 +724,46 @@
     }else if(kind==='email'){
       const c=contact(obj.contactId);db.mailLog.unshift({id:uid(),date:todayISO(),contact:c?.name||'No contact',subject:obj.subject,body:obj.body});
     }else if(kind==='line'){
-      if(!lastEstimate){toast('Build an estimate first.');return;}lastEstimate.items.push({id:uid(),name:obj.name,product:obj.product||obj.name,qty:Math.max(0,Number(obj.qty)||0),unit:obj.unit||'sq ft',price:Math.max(0,Number(obj.price)||0),kind:'material',payer:lastEstimate.payer,required:false});refreshEstimateTotals();
+      const saved=opts.projectId?project(opts.projectId)?.estimates?.find((item,index)=>opts.estimateId?item.id===opts.estimateId:index===Number(opts.estimateIndex)):null;
+      if(opts.projectId&&!saved){toast('That saved estimate is no longer available.');return;}
+      if(saved&&currentDialog.savedEstimateSnapshot!==null&&JSON.stringify(saved)!==currentDialog.savedEstimateSnapshot){toast('This estimate changed while the form was open. Reopen it before saving.');return;}
+      if(saved&&assistantActiveEstimateIsDirtyFor(opts.projectId,saved)){toast('The active estimate has unsaved changes. Save or discard that draft before editing its saved lines.');return;}
+      const items=saved?(saved.items||(saved.items=[])):lastEstimate?.items;if(!items){toast('Open or choose an estimate first.');return;}
+      const existing=opts.editId?items.find(item=>item.id===opts.editId):opts.itemIndex!=null?items[Number(opts.itemIndex)]:null;
+      if((opts.editId||opts.itemIndex!=null)&&!existing){toast('That material line is no longer available. Reopen the estimate and try again.');return;}
+      const before=saved?JSON.stringify(saved):'';
+      const values={name:obj.name,product:obj.product||obj.name,qty:Math.max(0,Number(obj.qty)||0),unit:obj.unit||'sq ft',price:Math.max(0,Number(obj.price)||0)};
+      if(existing)Object.assign(existing,values);else items.push({id:uid(),...values,kind:'material',payer:saved?.payer||lastEstimate?.payer||'',required:false});
+      if(saved){refreshStoredEstimateTotals(saved);if(JSON.stringify(saved)!==before)saved.approvalStatus='Pending';if(!save())return;assistantRefreshActiveSavedEstimate(opts.projectId,saved);}else if(lastEstimate)refreshEstimateTotals();
     }else if(kind==='crew'){
-      if(!lastEstimate){toast('Build an estimate first.');return;}lastEstimate.crewItems=lastEstimate.crewItems||[];const existing=opts.editId?lastEstimate.crewItems.find(x=>x.id===opts.editId):null;if(existing)Object.assign(existing,{name:obj.name,product:obj.product||'',qty:Math.max(0,Number(obj.qty)||0),unit:obj.unit.trim()});else lastEstimate.crewItems.push({id:uid(),name:obj.name,product:obj.product||'',qty:Math.max(0,Number(obj.qty)||0),unit:obj.unit.trim(),hdUrl:''});
+      const crewProject=opts.projectId?project(opts.projectId):null;
+      const saved=opts.projectId&&!crewProject?null:opts.estimateId?crewProject?.estimates?.find(item=>item.id===opts.estimateId):null;
+      const items=crewProject?(crewProject.crewItems||(crewProject.crewItems=[])):lastEstimate?.crewItems;if(!items){toast('Open or choose an estimate first.');return;}
+      const existing=opts.editId?items.find(item=>item.id===opts.editId):opts.itemIndex!=null?items[Number(opts.itemIndex)]:null;
+      const values={name:obj.name,product:obj.product||'',qty:Math.max(0,Number(obj.qty)||0),unit:String(obj.unit||'').trim()};
+      if(existing)Object.assign(existing,values);else items.push({id:uid(),...values,hdUrl:''});
+      if(crewProject){for(const estimate of crewProject.estimates||[])if(Array.isArray(estimate.crewItems))estimate.crewItems=structuredClone(items);if(!save())return;}
+      else if(saved&&!save())return;
+    }else if(kind==='estimate'){
+      const p=project(opts.projectId),saved=p?.estimates?.find((item,index)=>opts.estimateId?item.id===opts.estimateId:index===Number(opts.estimateIndex));
+      if(!saved){toast('That saved estimate is no longer available.');return;}
+      if(currentDialog.savedEstimateSnapshot!==null&&JSON.stringify(saved)!==currentDialog.savedEstimateSnapshot){toast('This estimate changed while the form was open. Reopen it before saving.');return;}
+      if(assistantActiveEstimateIsDirtyFor(opts.projectId,saved)){toast('The active estimate has unsaved changes. Save or discard that draft before editing its saved details.');return;}
+      const before=JSON.stringify(saved);
+      saved.label=String(obj.label||'').trim();saved.room=String(obj.room||'').trim();saved.scope=String(obj.scope||'').trim();saved.town=String(obj.town||'').trim();saved.address=String(obj.address||'').trim();
+      if(JSON.stringify(saved)!==before)saved.approvalStatus='Pending';
+    }else if(kind==='paymentSettings'){
+      const cashRaw=String(obj.cashApp||'').trim(),squareRaw=String(obj.square||'').trim(),cashApp=window.SotsBusinessSystems?.normalizeCashAppLink(cashRaw),square=window.SotsBusinessSystems?.normalizeSquareLink(squareRaw);
+      if(cashRaw&&cashApp===null){toast('Enter a Cash App $Cashtag or a valid cash.app link.');return;}
+      if(squareRaw&&square===null){toast('Enter a secure Square link from square.link, square.site, or squareup.com.');return;}
+      db.invoicePaymentSettings={cashApp:cashApp||'',square:square||''};
     }
-    if(!['line','crew'].includes(kind)&&!save())return;$('#appDialog').close();renderAll();if(['line','crew'].includes(kind))renderEstimateResult();toast(kind==='email'?'Communication note saved.':kind==='line'?'Material line added.':kind==='crew'?'Crew supply updated. Save to project to keep it.':'Saved to this browser.');
+    if(!['line','crew'].includes(kind)&&!save())return;if(kind==='estimate'){const saved=project(opts.projectId)?.estimates?.find((item,index)=>opts.estimateId?item.id===opts.estimateId:index===Number(opts.estimateIndex));if(saved)assistantRefreshActiveSavedEstimate(opts.projectId,saved);}$('#appDialog').close();renderAll();if(['line','crew'].includes(kind))renderEstimateResult();toast(kind==='email'?'Communication note saved.':kind==='line'?`Material line ${opts.projectId?'saved to project.':'updated in the current estimate.'}`:kind==='crew'?`Crew supply ${opts.projectId?'saved to project.':'updated in the current estimate.'}`:'Saved to this browser.');
   }
   function deleteThing(kind,id,contextId='',contextIndex=''){
     const targetProject=kind==='estimate'?project(id):null;
     const estimate=kind==='estimate'?targetProject?.estimates?.find((e,index)=>contextId?e.id===contextId:index===Number(contextIndex)):null;
-    if(kind==='estimate'&&!estimate)return;
+    if(kind==='estimate'&&!estimate)return false;
     const targetContact=kind==='contact'?contact(id):null;
     const targetEvent=kind==='event'?db.events.find(e=>e.id===id):null;
     const labels={project:'project',contact:targetContact?.role?.toLowerCase()||'contact',event:'schedule event',room:'layout',layout:'all layouts',estimate:'saved estimate'};
@@ -734,9 +775,9 @@
     if(kind==='layout')message=`Delete all layouts for “${project(id)?.title||'this project'}”? Saved estimates will keep their own measured values.`;
     if(kind==='estimate')message=`Delete saved estimate “${estimate.label||'Estimate'}”? The project and its other estimates will remain.`;
     const activeEstimateAffected=!!lastEstimate&&(kind==='project'?lastEstimate.projectId===id:kind==='estimate'?lastEstimate.projectId===id&&(estimate.id?lastEstimate.id===estimate.id:savedEstimateSnapshot!==null&&JSON.stringify(estimate)===savedEstimateSnapshot):false);
-    const activeEstimateDirty=activeEstimateAffected&&(savedEstimateSnapshot===null||JSON.stringify(lastEstimate)!==savedEstimateSnapshot||(homeDepotDraft.estimateId===lastEstimate.id&&homeDepotDraft.text.trim()));
+    const activeEstimateDirty=activeEstimateAffected&&assistantActiveEstimateHasUnsavedChanges();
     if(activeEstimateDirty)message+=' Unsaved changes to the current estimate will also be discarded.';
-    if(!confirm(message))return;
+    if(!confirm(message))return false;
     if(kind==='project'){
       db.projects=db.projects.filter(x=>x.id!==id);db.events.forEach(e=>{if(e.projectId===id)e.projectId='';});
     }
@@ -749,14 +790,14 @@
     let layoutKeys=null,layoutProject=null;
     if(kind==='room'||kind==='layout'){
       const p=project(kind==='layout'?id:contextId||selectedLayoutProject);
-      if(!p)return;
-      p.rooms=p.rooms||[];const oldRooms=p.rooms;const removed=kind==='layout'?[...oldRooms]:oldRooms.filter((room,index)=>layoutRoomKey(room,index)===id);if(!removed.length)return;
+      if(!p)return false;
+      p.rooms=p.rooms||[];const oldRooms=p.rooms;const removed=kind==='layout'?[...oldRooms]:oldRooms.filter((room,index)=>layoutRoomKey(room,index)===id);if(!removed.length)return false;
       const keys=new Map();const remaining=[];oldRooms.forEach((room,index)=>{const key=layoutRoomKey(room,index);if(removed.includes(room))keys.set(key,'');else{keys.set(key,layoutRoomKey(room,remaining.length));remaining.push(room);}});p.rooms=remaining;
       if(p.rooms.some(r=>surfaceTypeOf(r)==='floor'))p.area=projectFloorArea(p);else if(removed.some(r=>surfaceTypeOf(r)==='floor'))p.area=0;
       for(const saved of p.estimates||[])if(saved.roomId&&keys.has(saved.roomId))saved.roomId=keys.get(saved.roomId);
       layoutKeys=keys;layoutProject=p;
     }
-    if(!save())return;
+    if(!save())return false;
     if(layoutProject&&lastEstimate?.projectId===layoutProject.id){
       if(lastEstimate.roomId&&layoutKeys.has(lastEstimate.roomId))lastEstimate.roomId=layoutKeys.get(lastEstimate.roomId);
       if(savedEstimateSnapshot!==null){const prior=JSON.parse(savedEstimateSnapshot);const saved=(layoutProject.estimates||[]).find(e=>prior.id?e.id===prior.id:JSON.stringify({...e,roomId:prior.roomId})===savedEstimateSnapshot);if(saved)savedEstimateSnapshot=JSON.stringify(saved);}
@@ -764,7 +805,7 @@
     if(kind==='project'&&activePhotoProjectId===id){$('#photosDialog').close();activePhotoProjectId='';}
     if(activeEstimateAffected){clearEstimateResult();estimateFormDraft=false;homeDepotDraft={estimateId:'',text:''};}
     if(kind==='layout'&&selectedLayoutProject===id)selectedLayoutProject='';
-    renderAll();toast('Deleted.');
+    renderAll();toast('Deleted.');return true;
   }
   function setSidebarOpen(open){const sidebar=$('#sidebar'),menu=$('#mobileMenu'),backdrop=$('#sidebarBackdrop');sidebar.classList.toggle('open',open);backdrop.hidden=!open;menu.setAttribute('aria-expanded',String(open));document.body.classList.toggle('nav-open',open);}
   function switchView(name){
@@ -774,10 +815,215 @@
     $('#pageCrumb').textContent=({overview:'Command center',projects:'Projects',contacts:'Clients & leads',partners:'Partners',office:'Back office',assistant:'Company assistant',schedule:'Schedule',estimates:'Estimates',layouts:'Layouts',mail:'Email desk',pricing:'Pricing & materials'})[name]||name;
     setSidebarOpen(false);window.scrollTo({top:0,behavior:'smooth'});
     if(name==='estimates')renderEstimateSelects();if(name==='layouts')renderLayouts();
+    updateAssistantQuickContext();
   }
   function confirmDiscardEstimate(){if(!lastEstimate)return true;const draft=homeDepotDraft.estimateId===lastEstimate.id&&homeDepotDraft.text.trim();const dirty=savedEstimateSnapshot===null||JSON.stringify(lastEstimate)!==savedEstimateSnapshot||draft;return !dirty||confirm('Discard unsaved estimate, crew-list, or pasted-list changes? Save to project first to keep them.');}
   function clearEstimateResult(){lastEstimate=null;savedEstimateSnapshot=null;projectCrewSnapshot='null';$('#estimateResult').className='estimate-result empty-result';$('#estimateResult').innerHTML='<div class="empty-illustration">$</div><h2>Your estimate appears here</h2><p>Choose the floor, area, and payer to see material, labor, removal, and trim line items with shopping links.</p>';}
-  function askCompanyAssistant(question){const text=String(question||'').trim();if(!text)return;const response=window.SotsCompanyAssistant?.reply(text,db,todayISO());if(!response)return;window.SotsCompanyAssistant.appendTurn($('#assistantTranscript'),text,response);$('#assistantQuestion').value='';}
+  function assistantActiveEstimateHasUnsavedChanges(){
+    if(!lastEstimate)return false;
+    const pastedDraft=homeDepotDraft.estimateId===lastEstimate.id&&homeDepotDraft.text.trim();
+    return savedEstimateSnapshot===null||JSON.stringify(lastEstimate)!==savedEstimateSnapshot||!!pastedDraft;
+  }
+  function assistantEstimateMatchesActive(projectId,estimate){
+    if(!lastEstimate||lastEstimate.projectId!==projectId)return false;
+    if(estimate?.id)return lastEstimate.id===estimate.id;
+    return !lastEstimate.id&&savedEstimateSnapshot!==null&&JSON.stringify(estimate)===savedEstimateSnapshot;
+  }
+  function assistantActiveEstimateIsDirtyFor(projectId,estimate){return assistantEstimateMatchesActive(projectId,estimate)&&assistantActiveEstimateHasUnsavedChanges();}
+  function assistantRefreshActiveSavedEstimate(projectId,estimate){
+    if(!assistantEstimateMatchesActive(projectId,estimate))return;
+    lastEstimate={...structuredClone(estimate),projectId,workSurface:estimate.workSurface||'floor',approvalStatus:estimate.approvalStatus||'Pending'};
+    savedEstimateSnapshot=JSON.stringify(estimate);renderEstimateResult();
+  }
+  function assistantPageContext(){
+    const view=$$('.view.active')[0]?.id.replace(/^view-/,'')||'overview',officeTab=$('[data-office-tab][aria-selected="true"]')?.dataset.officeTab||'';
+    const labels={overview:'Command center',projects:'Projects',contacts:'Clients & leads',partners:'Partners',office:'Back office',assistant:'Company assistant',estimates:'Estimates',layouts:'Layouts',pricing:'Pricing & materials'};
+    const tabs={bookkeeping:'Bookkeeping & tax',payments:'Getting paid',paperwork:'Business paperwork',growth:'Lead generation',workflow:'Calendar & communications',team:'Team & HR desk'};
+    return {view,officeTab,label:view==='office'?(tabs[officeTab]||labels.office):(labels[view]||view)};
+  }
+  function updateAssistantQuickContext(){const context=$('#assistantQuickContext');if(context)context.textContent=`Current page: ${assistantPageContext().label}`;}
+  function assistantNormalize(value){return String(value??'').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();}
+  function assistantContainsPhrase(text,phrase){const normalized=assistantNormalize(phrase);return !!normalized&&(` ${assistantNormalize(text)} `).includes(` ${normalized} `);}
+  function assistantTargetRecords(entity){
+    const make=(record,id,label,context='',parentId='',index='',extra={})=>({entity,record,id:String(id??''),label:String(label||''),context:String(context||''),parentId:String(parentId||''),index, ...extra});
+    if(entity==='project')return db.projects.map((item,index)=>make(item,item.id,item.title,`${item.town||''} ${item.status||''}`,'',index));
+    if(entity==='contact')return db.contacts.map((item,index)=>make(item,item.id,item.name,`${item.company||''} ${item.role||''} ${item.town||''}`,'',index));
+    if(entity==='event')return db.events.map((item,index)=>make(item,item.id,item.title,`${item.date||''} ${item.time||''} ${project(item.projectId)?.title||''}`,'',index));
+    if(entity==='room')return db.projects.flatMap(p=>(p.rooms||[]).map((item,index)=>make(item,layoutRoomKey(item,index),item.name,`${p.title||''} ${surfaceLabel(surfaceTypeOf(item))}`,p.id,index,{projectLabel:p.title||'',surfaceLabel:surfaceLabel(surfaceTypeOf(item))})));
+    if(entity==='estimate')return db.projects.flatMap(p=>(p.estimates||[]).map((item,index)=>make(item,item.id,item.label||'Estimate',p.title||'Project',p.id,index,{projectLabel:p.title||''})));
+    if(entity==='paymentSettings')return [make(db.invoicePaymentSettings||{},'default-payment-links','Default invoice payment links','Cash App / Square')];
+    if(entity==='materialLine')return db.projects.flatMap(p=>(p.estimates||[]).flatMap((estimate,estimateIndex)=>(estimate.items||[]).map((item,index)=>make(item,item.id,item.name,`${estimate.label||'Estimate'} · ${p.title||'Project'}`,p.id,index,{estimateId:estimate.id||'',estimateIndex,projectLabel:p.title||'',estimateLabel:estimate.label||'Estimate'}))));
+    if(entity==='crewSupply')return db.projects.flatMap(p=>(p.crewItems||[]).map((item,index)=>make(item,item.id,item.name,p.title||'Project',p.id,index,{projectLabel:p.title||''})));
+    if(entity==='photo')return db.projects.flatMap(p=>Object.entries(p.photos||{}).flatMap(([stage,items])=>(Array.isArray(items)?items:[]).map((item,index)=>make(item,item.id,item.name,`${p.title||'Project'} · ${stage}`,p.id,index,{stage,projectLabel:p.title||''}))));
+    if(entity==='transaction')return (db.transactions||[]).filter(item=>item.source==='manual').map((item,index)=>make(item,item.id,item.description||item.payee||'Bookkeeping record',`${item.payee||''} ${item.date||''} ${item.category||''}`,'',index));
+    if(entity==='teamTask')return (db.teamTasks||[]).map((item,index)=>make(item,item.id,item.title||'Team task',`${item.role||''} ${item.category||''} ${item.dueDate||''}`,'',index));
+    if(entity==='growthTask')return (db.growthTasks||[]).map((item,index)=>make(item,item.id,item.title||'Growth action',`${item.kind||''} ${item.dueDate||''}`,'',index));
+    if(entity==='invoice')return (db.invoices||[]).map((item,index)=>make(item,item.id,item.number||'Invoice',project(item.projectId)?.title||'',item.projectId,index));
+    if(entity==='payment')return (db.payments||[]).map((item,index)=>make(item,item.id,item.description||'Payment',`${item.date||''} ${project(item.projectId)?.title||''}`,item.projectId,index));
+    if(entity==='paperwork')return (db.documents||[]).map((item,index)=>make(item,item.id,item.title||'Document',`${item.category||''} ${project(item.projectId)?.title||''}`,'',index));
+    return [];
+  }
+  function assistantTargetById(entity,id,parentId='',index='',stage=''){
+    return assistantTargetRecords(entity).find(item=>(id?item.id===String(id):item.index===Number(index))&&(!parentId||item.parentId===String(parentId))&&(!stage||item.stage===stage))||null;
+  }
+  function assistantResolveTarget(entity,question,roleHint=''){
+    let candidates=assistantTargetRecords(entity);if(entity==='contact'&&roleHint)candidates=candidates.filter(item=>item.record.role===roleHint);
+    if(entity==='paymentSettings'&&candidates.length===1)return {target:candidates[0],matches:candidates,candidates};
+    const q=assistantNormalize(question),matches=candidates.filter(item=>assistantNormalize(item.label).length>=2&&assistantContainsPhrase(q,item.label));
+    if(matches.length>1){const mentionedProjects=[...new Set(candidates.filter(item=>item.parentId&&item.projectLabel&&assistantContainsPhrase(q,item.projectLabel)).map(item=>item.parentId))];if(mentionedProjects.length===1)matches.splice(0,matches.length,...matches.filter(item=>item.parentId===mentionedProjects[0]));}
+    if(matches.length>1){const withContext=matches.filter(item=>{const hints=[item.estimateLabel,item.surfaceLabel].filter(Boolean);if(hints.length)return hints.some(hint=>assistantContainsPhrase(q,hint));const context=assistantNormalize(item.context);return context&&assistantContainsPhrase(q,context);});if(withContext.length)matches.splice(0,matches.length,...withContext);}
+    if(matches.length>1){const longest=Math.max(...matches.map(item=>assistantNormalize(item.label).length));const best=matches.filter(item=>assistantNormalize(item.label).length===longest);if(best.length<matches.length)matches.splice(0,matches.length,...best);}
+    return {target:matches.length===1?matches[0]:null,matches,candidates};
+  }
+  function assistantEscapeRegex(value){return String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+  function assistantParseAssignments(question,schema){
+    const source=String(question||''),values={};
+    for(const field of schema||[]){if(!field?.name)continue;const aliases=[field.name,String(field.label||'').replace(/\s*\([^)]*\)/g,'').trim()].filter(Boolean);let found=null;
+      for(const alias of [...new Set(aliases)].sort((a,b)=>b.length-a.length)){const key=assistantEscapeRegex(alias);
+        const pair=source.match(new RegExp(`(?:^|[\\s;,])${key}\\s*[:=]\\s*(?:"([^"]*)"|'([^']*)'|([^;,]+?)(?=\\s+[A-Za-z][A-Za-z0-9 _/-]*\\s*[:=]|[,;]|$))`,'i'));
+        const phrase=source.match(new RegExp(`\\b(?:set|change|update|make)\\s+(?:the\\s+)?${key}\\s+(?:to|as)\\s+(?:"([^"]*)"|'([^']*)'|(.+?))(?=\\s+and\\s+(?:set|change|update|make)\\b|[,;]|$)`,'i'));
+        const match=pair||phrase;if(match){found=(match[1]??match[2]??match[3]??'').trim();break;}
+      }
+      if(found!==null)values[field.name]=found;
+    }
+    return values;
+  }
+  function assistantApplyValuesToForm(form,schema,question){
+    if(!form)return [];
+    const values=assistantParseAssignments(question,schema),applied=[],orderedSchema=[...(schema||[])].sort((a,b)=>Number(['role','surfaceType'].includes(b?.name))-Number(['role','surfaceType'].includes(a?.name)));
+    for(const field of orderedSchema){if(!field?.name||!Object.prototype.hasOwnProperty.call(values,field.name))continue;const control=Array.from(form.elements).find(item=>item.name===field.name);if(!control)continue;const value=values[field.name];
+      if(control.tagName==='SELECT'){const option=Array.from(control.options).find(item=>item.value.toLowerCase()===value.toLowerCase()||item.textContent.trim().toLowerCase()===value.toLowerCase());if(!option)continue;control.value=option.value;}
+      else control.value=value;
+      control.dispatchEvent(new Event('input',{bubbles:true}));control.dispatchEvent(new Event('change',{bubbles:true}));applied.push(field.label||field.name);
+    }
+    return applied;
+  }
+  function assistantApplyDialogValues(kind,question){return assistantApplyValuesToForm($('#dialogForm'),fields[kind]||[],question);}
+  function assistantChoices(intent,question,records,message){
+    const choices=(records||[]).slice(0,8).map(item=>({label:`${item.label}${item.context?` · ${item.context}`:''}`,operation:intent.operation,entity:item.entity,id:item.id,parentId:item.parentId,index:item.index,stage:item.stage||'',question}));
+    return {text:`${message}${choices.length?' Choose a record below:':''}`,choices};
+  }
+  function assistantOpenBusinessForm(entity,question){
+    const routes={transaction:['bookkeeping','#bookkeepingForm','bookkeeping record'],invoice:['payments','#invoiceForm','invoice'],payment:['payments','#paymentForm','payment record'],paperwork:['paperwork','#paperworkForm','document record'],growthTask:['growth','#growthTaskForm','growth action'],teamTask:['team','#teamTaskForm','team task'],paymentSettings:['payments','#invoicePaymentLinkSettingsForm','payment links']};
+    const route=routes[entity];if(!route)return {text:`I can’t create that record type from the assistant yet.`};
+    window.SotsBusinessSystems?.setTab(route[0]);switchView('office');const form=$(route[1]);
+    if(form){const schema=Array.from(form.elements).filter(control=>control.name).map(control=>({name:control.name,label:control.closest('label')?.childNodes?.[0]?.textContent?.trim()||control.name}));assistantApplyValuesToForm(form,schema,question);form.scrollIntoView({behavior:'smooth',block:'center'});}
+    return {text:`I opened the ${route[2]} form. Any clearly stated field=value details were filled in; review everything and submit the form yourself.`,view:'office',officeTab:route[0]};
+  }
+  function assistantCreateRecord(intent,question,forcedTarget=null){
+    const projectTarget=forcedTarget?.entity==='project'?forcedTarget:assistantResolveTarget('project',question).target;
+    if(intent.entity==='project'){openDialog('project');const applied=assistantApplyDialogValues('project',question);return {text:`The new project form is open here. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review the details and tap Save; required fields and project checks still apply.`};}
+    if(intent.entity==='contact'){openDialog('contact','',{role:intent.roleHint||'Lead'});const applied=assistantApplyDialogValues('contact',question);return {text:`The new ${intent.roleHint||'contact'} form is open here. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and tap Save.`};}
+    if(intent.entity==='event'){openDialog('event','',{projectId:projectTarget?.id||''});const applied=assistantApplyDialogValues('event',question);return {text:`The schedule-event form is open here. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review the date, time, project, and location before saving.`};}
+    if(intent.entity==='room'){
+      const chosen=projectTarget?.id||selectedLayoutProject||(db.projects.length===1?db.projects[0].id:'');
+      if(!chosen){const projects=assistantTargetRecords('project');return projects.length?assistantChoices({operation:'createRoomForProject',entity:'project'},question,projects,'Choose the project for this layout first.'): {text:'Create a project before adding a layout.'};}
+      selectedLayoutProject=chosen;openDialog('room','',{projectId:chosen});const applied=assistantApplyDialogValues('room',question);return {text:`The new layout form for “${project(chosen)?.title||'the selected project'}” is open. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review dimensions and save.`};
+    }
+    if(intent.entity==='photo'){
+      if(!projectTarget)return assistantChoices({operation:'createPhotoForProject',entity:'project'},question,assistantTargetRecords('project'),'Which project should hold the photo or issue evidence?');
+      openProjectPhotos(projectTarget.id);return {text:`The photo log for “${projectTarget.record.title}” is open. Choose the photo stage and select the files; photos stay in this browser profile.`};
+    }
+    if(intent.entity==='email'){openDialog('email');const applied=assistantApplyDialogValues('email',question);return {text:`The communication-note form is open. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and save the note; this does not send a message.`};}
+    if(intent.entity==='materialLine'){
+      const all=assistantTargetRecords('estimate'),q=assistantNormalize(question),explicitSavedTarget=all.some(item=>{const label=assistantNormalize(item.label),projectLabel=assistantNormalize(item.projectLabel);return (label.length>7&&q.includes(label))||(projectLabel&&assistantContainsPhrase(question,item.projectLabel));});
+      if(lastEstimate&&!explicitSavedTarget){openDialog('line');const applied=assistantApplyDialogValues('line',question);return {text:`The material-line form for the current estimate is open here. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and save the line, then save the estimate to the project.`};}
+      let candidates=all.filter(item=>{const label=assistantNormalize(item.label),context=assistantNormalize(item.context);return (label.length>7&&q.includes(label))||(context&&q.includes(context));});
+      if(!candidates.length&&projectTarget)candidates=all.filter(item=>item.parentId===projectTarget.id);
+      if(!candidates.length&&all.length===1)candidates=all;
+      if(candidates.length===1){const target=candidates[0];if(assistantActiveEstimateIsDirtyFor(target.parentId,target.record))return {text:'I left the saved estimate unchanged because its active draft has unsaved changes. Save or discard that draft before adding a saved line.'};openDialog('line','',{projectId:target.parentId,estimateId:target.id,estimateIndex:target.index});const applied=assistantApplyDialogValues('line',question);return {text:`The material-line form for “${target.label}” under “${target.context}” is open. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and save; saved totals will be recalculated and the estimate will return to Pending.`};}
+      if(candidates.length>1)return assistantChoices({operation:'createLineForEstimate',entity:'estimate'},question,candidates,'Choose which saved estimate should receive the material line.');
+      return {text:'Build or save an estimate first, then ask me to add a material line to it.'};
+    }
+    if(intent.entity==='crewSupply'&&lastEstimate){openDialog('crew');const applied=assistantApplyDialogValues('crew',question);return {text:`The crew-supply form for the current estimate is open. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and save the item, then save the estimate to the project.`};}
+    if(intent.entity==='crewSupply'&&projectTarget){openDialog('crew','',{projectId:projectTarget.id});const applied=assistantApplyDialogValues('crew',question);return {text:`The crew-supply form for “${projectTarget.record.title}” is open. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and save the item.`};}
+    if(intent.entity==='crewSupply'&&db.projects.length)return assistantChoices({operation:'createCrewForProject',entity:'project'},question,assistantTargetRecords('project'),'Choose the project that should hold this crew supply.');
+    if(intent.entity==='paymentSettings'){openDialog('paymentSettings','settings',{record:db.invoicePaymentSettings||{}});const applied=assistantApplyDialogValues('paymentSettings',question);return {text:`The default invoice payment links form is open here. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review the links and tap Save; Cash App and Square domains are validated before saving.`};}
+    if(intent.entity==='estimate')return {text:'A new estimate requires its project, measurements, material payer, and product choices. I’m keeping you on this page; tell me the project name and the details you want to enter, or use the Estimates page to build the pricing calculation.'};
+    return assistantOpenBusinessForm(intent.entity,question);
+  }
+  function assistantDeleteTarget(intent,target){
+    if(intent.entity==='project')return deleteThing('project',target.id);
+    if(intent.entity==='contact')return deleteThing('contact',target.id);
+    if(intent.entity==='event')return deleteThing('event',target.id);
+    if(intent.entity==='room')return deleteThing('room',target.id,target.parentId);
+    if(intent.entity==='estimate')return deleteThing('estimate',target.parentId,target.id,String(target.index));
+    if(intent.entity==='paymentSettings'){if(!confirm('Clear the default Cash App and Square links for future invoices? Links already saved on an invoice are not changed.'))return false;db.invoicePaymentSettings={cashApp:'',square:''};if(!save())return false;renderAll();toast('Default invoice payment links cleared.');return true;}
+    if(intent.entity==='photo'){
+      if(!confirm(`Remove “${target.label}” from ${target.context}? This also removes its timeline link.`))return false;
+      activePhotoProjectId=target.parentId;removeProjectPhoto(target.stage,target.id);return !assistantTargetById('photo',target.id,target.parentId,target.index,target.stage);
+    }
+    if(intent.entity==='materialLine'){
+      const p=project(target.parentId),estimate=p?.estimates?.find((item,index)=>target.estimateId?item.id===target.estimateId:index===target.estimateIndex);if(!estimate)return false;
+      const item=estimate.items?.find((entry,index)=>target.id?entry.id===target.id:index===target.index);if(!item)return false;
+      const dirty=assistantActiveEstimateIsDirtyFor(p.id,estimate);
+      if(!confirm(`Remove material line “${item.name}” from “${estimate.label||'Estimate'}”${dirty?'? This also replaces unsaved edits to this estimate.':'?'} The saved totals will be recalculated and its approval status will return to Pending.`))return false;
+      const before=JSON.stringify(estimate);estimate.items=estimate.items.filter(entry=>entry!==item);refreshStoredEstimateTotals(estimate);if(JSON.stringify(estimate)!==before)estimate.approvalStatus='Pending';if(!save())return false;
+      if(dirty&&assistantEstimateMatchesActive(p.id,estimate)&&homeDepotDraft.estimateId===lastEstimate.id)homeDepotDraft={estimateId:'',text:''};
+      assistantRefreshActiveSavedEstimate(p.id,estimate);
+      renderAll();toast('Material line removed.');return true;
+    }
+    if(intent.entity==='crewSupply'){
+      const p=project(target.parentId),items=p?.crewItems||[];const item=items.find((entry,index)=>target.id?entry.id===target.id:index===target.index);if(!p||!item)return false;
+      if(!confirm(`Remove crew supply “${item.name}” from “${p.title||'this project'}”?`))return false;
+      p.crewItems=items.filter(entry=>entry!==item);for(const estimate of p.estimates||[])if(Array.isArray(estimate.crewItems))estimate.crewItems=structuredClone(p.crewItems);
+      if(!save())return false;renderAll();toast('Crew supply removed.');return true;
+    }
+    if(intent.entity==='transaction'||intent.entity==='teamTask'){
+      const attr=intent.entity==='transaction'?'data-delete-book-entry':'data-team-delete';const button=$$(`[${attr}]`).find(item=>item.dataset[intent.entity==='transaction'?'deleteBookEntry':'teamDelete']===target.id);if(!button)return false;
+      button.click();return !(intent.entity==='transaction'?db.transactions:db.teamTasks).some(item=>item.id===target.id);
+    }
+    return false;
+  }
+  function assistantPerformAction(intent,question,forcedTarget=null){
+    if(intent.operation==='create')return assistantCreateRecord(intent,question,forcedTarget);
+    if(intent.operation==='createPhotoForProject')return assistantCreateRecord({operation:'create',entity:'photo'},question,forcedTarget);
+    if(intent.operation==='createRoomForProject')return assistantCreateRecord({operation:'create',entity:'room'},question,forcedTarget);
+    if(intent.operation==='createCrewForProject')return assistantCreateRecord({operation:'create',entity:'crewSupply'},question,forcedTarget);
+    if(intent.operation==='createLineForEstimate'){
+      if(!forcedTarget)return {text:'That estimate is no longer available.'};
+      if(assistantActiveEstimateIsDirtyFor(forcedTarget.parentId,forcedTarget.record))return {text:'I left the saved estimate unchanged because its active draft has unsaved changes. Save or discard that draft before adding a saved line.'};openDialog('line','',{projectId:forcedTarget.parentId,estimateId:forcedTarget.id,estimateIndex:forcedTarget.index});const applied=assistantApplyDialogValues('line',question);return {text:`The material-line form for “${forcedTarget.label}” under “${forcedTarget.context}” is open. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and save; the line updates that saved estimate.`};
+    }
+    if(intent.operation==='edit'&&intent.entity==='photo')return {text:'Photos can be removed and replaced, but the app has no photo-editing control. Tell me “delete photo [file name] for [project]” to remove it through the assistant.'};
+    if(intent.operation==='delete'&&intent.entity==='room'&&/\b(?:all|every)\s+layouts?\b/i.test(question)){
+      const resolution=forcedTarget?{target:forcedTarget,matches:[forcedTarget],candidates:assistantTargetRecords('project')}:assistantResolveTarget('project',question);
+      if(!resolution.target){const available=resolution.matches.length?resolution.matches:resolution.candidates;if(!available.length)return {text:'There is no saved project with layouts to clear.'};return assistantChoices({operation:'deleteAllLayouts',entity:'project'},question,available,'Choose the project whose layouts should be removed.');}
+      const deleted=deleteThing('layout',resolution.target.id);return {text:deleted?`Removed all layouts from “${resolution.target.label}”.`:'No change was made; the confirmation was canceled or the record changed before it could be saved.'};
+    }
+    if(intent.operation==='deleteAllLayouts'){
+      const target=forcedTarget||assistantTargetById('project',intent.id,intent.parentId,intent.index);if(!target)return {text:'That project is no longer available.'};
+      return {text:deleteThing('layout',target.id)?`Removed all layouts from “${target.label}”.`:'No change was made; the confirmation was canceled or the record changed before it could be saved.'};
+    }
+    const entity=intent.entity;
+    const resolution=forcedTarget?{target:forcedTarget,matches:[forcedTarget],candidates:assistantTargetRecords(entity)}:assistantResolveTarget(entity,question,intent.roleHint);
+    if(!resolution.target){
+      const available=resolution.matches.length?resolution.matches:resolution.candidates;
+      if(!available.length)return {text:`There is no saved ${entity} record to ${intent.operation}. Nothing changed.`};
+      return assistantChoices({...intent,entity},question,available,`I need the exact ${entity} record before I can ${intent.operation} it.`);
+    }
+    const target=resolution.target;
+    if(intent.operation==='delete'){
+      const deleted=assistantDeleteTarget({...intent,entity},target);
+      return {text:deleted?`Deleted “${target.label}”.`:'No change was made; the confirmation was canceled or the record changed before it could be saved.'};
+    }
+    if(intent.operation==='complete'){
+      const attr=entity==='teamTask'?'data-team-done':entity==='growthTask'?'data-growth-toggle':'';if(!attr)return {text:`The assistant can’t complete ${entity} records.`};
+      const button=$$(`[${attr}]`).find(item=>item.dataset[entity==='teamTask'?'teamDone':'growthToggle']===target.id);if(!button)return {text:`“${target.label}” is already complete or no longer available.`};button.click();
+      const current=(entity==='teamTask'?db.teamTasks:db.growthTasks).find(item=>item.id===target.id);return {text:current?.status==='done'?`Marked “${target.label}” complete.`:`No change was made to “${target.label}”.`};
+    }
+    if(intent.operation!=='edit')return {text:'I did not recognize that record action.'};
+    if(entity==='project'){openDialog('project',target.id);const applied=assistantApplyDialogValues('project',question);return {text:`The edit form for “${target.label}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review and tap Save to apply changes.`};}
+    if(entity==='contact'){openDialog('contact',target.id);const applied=assistantApplyDialogValues('contact',question);return {text:`The edit form for “${target.label}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review and tap Save.`};}
+    if(entity==='event'){openDialog('event',target.id);const applied=assistantApplyDialogValues('event',question);return {text:`The edit form for “${target.label}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review the schedule details and tap Save.`};}
+    if(entity==='room'){openDialog('room',target.id,{projectId:target.parentId,id:target.id,record:target.record});const applied=assistantApplyDialogValues('room',question);return {text:`The edit form for “${target.label}” under “${target.context.split(' · ')[0]}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review measurements and tap Save.`};}
+    if(entity==='estimate'){if(assistantActiveEstimateIsDirtyFor(target.parentId,target.record))return {text:'I left the saved estimate unchanged because its active draft has unsaved changes. Save or discard that draft before editing saved details.'};openDialog('estimate','assistant-edit',{projectId:target.parentId,estimateId:target.id,estimateIndex:target.index,record:target.record});const applied=assistantApplyDialogValues('estimate',question);return {text:`The saved-estimate edit form for “${target.label}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review and tap Save. Approval-status changes remain in the estimate’s guarded approval flow.`};}
+    if(entity==='paymentSettings'){openDialog('paymentSettings','settings',{record:target.record});const applied=assistantApplyDialogValues('paymentSettings',question);return {text:`The default invoice payment links form is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review and tap Save; Cash App and Square domains are validated before saving.`};}
+    if(entity==='materialLine'){const estimate=project(target.parentId)?.estimates?.find((item,index)=>target.estimateId?item.id===target.estimateId:index===target.estimateIndex);if(assistantActiveEstimateIsDirtyFor(target.parentId,estimate))return {text:'I left the saved estimate unchanged because its active draft has unsaved changes. Save or discard that draft before editing saved lines.'};openDialog('line','assistant-edit',{projectId:target.parentId,estimateId:target.estimateId,estimateIndex:target.estimateIndex,itemIndex:target.index,editId:target.id,record:target.record});const applied=assistantApplyDialogValues('line',question);return {text:`The material-line edit form for “${target.label}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review and tap Save.`};}
+    if(entity==='crewSupply'){openDialog('crew','assistant-edit',{projectId:target.parentId,itemIndex:target.index,editId:target.id,record:target.record});const applied=assistantApplyDialogValues('crew',question);return {text:`The crew-supply edit form for “${target.label}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review and tap Save.`};}
+    return {text:`The app currently has no edit form for ${entity} records, so I left the record unchanged.`};
+  }
+  function askCompanyAssistant(question,host=$('#assistantTranscript'),input=$('#assistantQuestion')){const text=String(question||'').trim();if(!text)return;const intent=window.SotsCompanyAssistant?.parseActionIntent(text);const response=intent?assistantPerformAction(intent,text):window.SotsCompanyAssistant?.reply(text,db,todayISO(),assistantPageContext());if(!response)return;window.SotsCompanyAssistant.appendTurn(host,text,response);if(input)input.value='';}
+  function toggleAssistantPanel(open){const panel=$('#assistantQuickPanel'),button=$('#assistantLauncher');if(!panel||!button)return;const next=open===undefined?panel.hidden:!!open;panel.hidden=!next;button.setAttribute('aria-expanded',String(next));updateAssistantQuickContext();if(next)$('#assistantQuickQuestion')?.focus();}
   function goEstimate(projectId){if(!confirmDiscardEstimate())return false;clearEstimateResult();switchView('estimates');if(projectId){$('#estProject').value=projectId;const p=project(projectId);if(p){$('#quoteProjectTitle').value=p.title||'';$('#quoteContact').value=p.clientId||p.partnerId||'';$('#quoteTown').value=p.town||'';$('#quoteAddress').value=p.address||'';$('#estScope').value=p.scope||'';$('#estArea').value=Number(p.area)>0?p.area:'';$('#estPayer').value=['Client','Partner'].includes(p.materialPayer)?p.materialPayer:'';$('#estType').value=categoryIdFromName(p.floorType)||'auto';if(p.conditions?.toLowerCase().includes('pet'))$('#estCondition').value='pets';renderEstimateLayoutRooms('');if(p.rooms?.length){const key=layoutRoomKey(p.rooms[0],0);$('#estLayoutRoom').value=key;applyEstimateLayoutRoom(key);}else{$('#estSurface').value='floor';$('#estRoom').value='Main room';updateEstimateSurfaceFields();renderMaterialOptions();}}}return true;}
   function openSavedEstimate(projectId,estimateId=''){const p=project(projectId),saved=p?.estimates?.find(x=>estimateId&&x.id===estimateId)||p?.estimates?.[0];if(!saved){goEstimate(projectId);return;}if(!goEstimate(projectId))return;savedEstimateSnapshot=JSON.stringify(saved);projectCrewSnapshot=JSON.stringify(p.crewItems??null);lastEstimate={...structuredClone(saved),projectId,workSurface:saved.workSurface||'floor',approvalStatus:saved.approvalStatus||'Pending'};if(Array.isArray(p.crewItems))lastEstimate.crewItems=structuredClone(p.crewItems);if(!Array.isArray(lastEstimate.crewItems))lastEstimate.crewItems=buildCrewItems(lastEstimate.type,lastEstimate.workSurface);$('#estRoom').value=saved.room||'Room';$('#estArea').value=saved.area||'';$('#estPayer').value=['Client','Partner'].includes(saved.payer)?saved.payer:'';$('#estType').value=saved.type||'auto';$('#estSurface').value=saved.workSurface||'floor';$('#estStairSteps').value=saved.stairCount||'';$('#estStairWidth').value=saved.stairWidth||'';$('#estRepairMaterial').value=saved.repairMaterial||'Subfloor repair materials';$('#estScope').value=saved.scope||p.scope||'';$('#quoteProjectTitle').value=p.title||'';$('#quoteContact').value=saved.customerContactId||p.clientId||p.partnerId||'';$('#quoteTown').value=saved.town||p.town||'';$('#quoteAddress').value=saved.address||p.address||'';renderEstimateLayoutRooms(saved.roomId||'');$('#estLayoutRoom').value=saved.roomId||'';updateEstimateSurfaceFields();renderMaterialOptions();refreshEstimateTotals();renderEstimateResult();}
   function categoryIdFromName(name){const x=String(name||'').toLowerCase();if(x.includes('lvp')||x.includes('vinyl'))return x.includes('sheet')?'sheet-vinyl':'lvp';if(x.includes('laminate'))return 'laminate';if(x.includes('engineered'))return 'engineered';if(x.includes('solid'))return 'solid';if(x.includes('tile'))return 'tile';if(x.includes('carpet'))return 'carpet';return '';}
@@ -890,9 +1136,11 @@
   }
   function estimatePrintCopy(e){const p=project(e.projectId),selected=contact(e.customerContactId)||contact($('#quoteContact')?.value),customer=selected?.name||projectClientName(p)||p?.clientName||'Customer name not recorded',address=e.address||p?.address||$('#quoteAddress')?.value.trim()||'',scope=e.scope||p?.scope||'Scope not entered';const rows=e.items.map(x=>`<tr><td>${esc(x.name)}${x.required?'':' · optional / verify'}</td><td>${Number(x.qty)||0} ${esc(x.unit)}</td><td>${Number(x.price)>0?money(x.price):'Price to confirm'}</td><td>${Number(x.price)>0?money((Number(x.qty)||0)*Number(x.price)):'—'}</td></tr>`).join('');return `<section class="estimate-print-copy"><header class="print-business"><p class="eyebrow">SWORDS OF THE SPIRIT FLOORING</p><h1>Flooring estimate & approval</h1><p>Materials at cost · scope and line items for customer review</p></header><div class="print-customer-grid"><span><small>Prepared for</small><b>${esc(customer)}</b></span><span><small>Project</small><b>${esc(p?.title||$('#quoteProjectTitle')?.value.trim()||e.label||'New flooring project')}</b></span><span><small>Location</small><b>${esc([address,e.town].filter(Boolean).join(' · ')||'Not recorded')}</b></span><span><small>Estimate date</small><b>${dateText(e.date||todayISO())}</b></span></div><section class="print-scope"><h2>Included scope</h2><p>${esc(scope)}</p><p class="print-measurement">${esc(e.room)} · ${esc(surfaceLabel(e.workSurface||'floor'))} · ${esc(floorTypeOptions().find(x=>x.value===e.type)?.label||'Flooring')} · ${Number(e.area)||0} sq ft · ${Math.round((Number(e.waste)||0)*100)}% waste</p></section><table class="print-estimate-table"><thead><tr><th>Line item</th><th>Quantity</th><th>Unit price</th><th>Line total</th></tr></thead><tbody>${rows}<tr><td>${esc(surfaceLabel(e.workSurface||'floor'))} labor</td><td>${Number(e.area)||0} sq ft</td><td>${e.laborMin==null?'Rate needed':`${money(e.laborMin/(Number(e.area)||1))}–${money(e.laborMax/(Number(e.area)||1))}`}</td><td>${e.laborMin==null?'Rate needed':`${money(e.laborMin)}–${money(e.laborMax)}`}</td></tr>${e.removeName?`<tr><td>Tear-out · ${esc(e.removeName)}</td><td>${Number(e.area)||0} sq ft</td><td>Planning range</td><td>${money(e.removeMin)}–${money(e.removeMax)}</td></tr>`:''}</tbody></table><div class="print-total"><span>Planning estimate · client total</span><b>${e.laborMin==null?'Labor rate needed':`${money(e.clientMin)}–${money(e.clientMax)}`}</b></div><p class="print-terms">Planning estimate for customer review. Confirm measurements, substrate, selected products, installation method, current prices and availability, taxes, and change-order items before final agreement. Materials are listed at cost with no markup added. Unpriced items require review before acceptance.</p><section class="print-approval"><h2>Customer decision</h2><p>☐ Approved &nbsp; ☐ Declined &nbsp; ☐ Changes requested</p><div class="print-signatures"><span>Customer signature __________________________________</span><span>Date __________________</span><span>Authorized representative ___________________________</span><span>Date __________________</span></div><small>Current saved estimate status: ${esc(e.approvalStatus||'Pending')}</small></section></section>`;}
   function renderEstimateResult(){const e=lastEstimate;if(!e)return;const surface=e.workSurface||'floor',rate=laborForSurface(surface,e.type),unit=rate?.unit||'sq ft',install=rate?.low==null?'Labor rate needed':`${money(rate.low)}–${money(rate.high)} / ${unit}`,payerUnknown=!['Client','Partner'].includes(e.payer),payerLabel=payerUnknown?'Unknown':e.payer,rows=e.items.map((it,i)=>`<div class="breakdown-row"><div><span>${esc(it.name)}</span><small>${esc(it.product)} · <input class="line-edit" data-line="${i}" data-key="qty" type="number" min="0" step="0.01" value="${it.qty}" aria-label="Quantity for ${esc(it.name)}"> ${esc(it.unit)} × <input class="line-edit" data-line="${i}" data-key="price" type="number" min="0" step="0.01" value="${Number(it.price).toFixed(2)}" aria-label="Unit price for ${esc(it.name)}"> / ${esc(it.unit)}</small>${it.note?`<span class="line-note">${esc(it.note)}</span>`:''}${Number(it.price)<=0?'<span class="line-note price-needed">Price not set — review before customer acceptance.</span>':''}<span class="payer-badge">Material payer: ${esc(payerLabel)}</span></div><b>${money(it.qty*it.price)}${it.required?'':` <button class="remove-line" data-remove-line="${i}" title="Remove material line">×</button>`}</b></div>`).join(''),unpriced=e.items.filter(x=>Number(x.price)<=0).length,p=project(e.projectId),customer=contact(e.customerContactId)?.name||contact($('#quoteContact')?.value)?.name||projectClientName(p)||p?.clientName||'Customer not recorded',saved=!!savedEstimateSnapshot&&!!p?.estimates?.some(x=>x.id===e.id),status=e.approvalStatus||'Pending',work=surfaceLabel(surface),floor=floorTypeOptions().find(x=>x.value===e.type)?.label||'Flooring';$('#estimateResult').className='estimate-result';$('#estimateResult').innerHTML=`<div class="estimate-top"><div><p class="eyebrow">${esc((e.label||'Flooring estimate').toUpperCase())}</p><h2>${esc(e.room)} · ${esc(work)} · ${esc(floor)}</h2><p>${esc(p?.title||$('#quoteProjectTitle')?.value.trim()||'New quote')} · ${esc(customer)} · ${esc(e.town)} · ${Number(e.area).toLocaleString()} sq ft · ${Math.round((Number(e.waste)||0)*100)}% waste</p></div><span class="tag tag-gold">CUSTOMER REVIEW · ${esc(status.toUpperCase())}</span></div><div class="estimate-total"><small>${payerUnknown?'Payer unknown · rebuild required':'Client labor + client materials'}</small><strong>${payerUnknown?'Rebuild required':e.laborMin==null?'Rate needed':`${money(e.clientMin)} – ${money(e.clientMax)}`}</strong><span>${payerUnknown?'Material payer is not recorded.':e.payer==='Partner'?`Partner material amount shown separately: ${money(e.partnerMaterials)}`:'Materials at cost included in client range'}</span></div>${e.scope?`<section class="estimate-scope-preview"><b>Included scope</b><p>${esc(e.scope)}</p></section>`:''}<div class="estimate-breakdown"><div class="breakdown-head"><span>LINE ITEM · EDIT QTY / UNIT PRICE</span><span></span><span style="text-align:right">TOTAL</span></div>${rows}<div class="breakdown-row add-line-row"><button class="mini-btn" id="addEstimateLine">＋ Add material line</button></div><div class="breakdown-row"><div><span>${esc(work)} labor</span><small>${Number(e.area).toLocaleString()} sq ft × ${esc(install)}</small></div><b>${e.laborMin==null?'Set labor rate':`${money(e.laborMin)} – ${money(e.laborMax)}`}</b></div>${e.removeName?`<div class="breakdown-row"><div><span>Tear-out · ${esc(e.removeName)}</span><small>Planning labor range</small></div><b>${money(e.removeMin)} – ${money(e.removeMax)}</b></div>`:''}</div>${unpriced?`<p class="estimate-warning">${unpriced} suggested supply line${unpriced===1?' needs':'s need'} price review before customer acceptance.</p>`:''}${renderShoppingPlan(e)}<div class="estimate-actions"><button class="btn btn-gold" id="saveEstimate" ${payerUnknown?'disabled':''}>${payerUnknown?'Rebuild to save':p?'Save to project':'Save estimate & create job'}</button><button class="btn btn-outline" id="printEstimate">Print customer estimate</button></div>${saved?`<div class="estimate-decision"><label>Estimate decision<select id="estimateApprovalStatus"><option value="Pending" ${status==='Pending'?'selected':''}>Pending</option><option value="Approved" ${status==='Approved'?'selected':''}>Approved</option><option value="Declined" ${status==='Declined'?'selected':''}>Declined</option></select></label><button type="button" class="mini-btn" id="updateEstimateStatus">Update decision</button><span>Approved quotes move the linked job to the Approved stage.</span></div>`:''}<p class="estimate-warning">Confirm measurements, substrate, installation method, current prices and availability before final agreement.</p>${estimatePrintCopy(e)}`;if(surface!=='subfloor-repair')$('#estimateResult .shopping-plan-list')?.insertAdjacentHTML('afterend',renderSpecialtyFloorLinks(e.type));$('#estimateResult .store-plan')?.insertAdjacentHTML('afterend',renderCrewSupplies(e));}
-  function refreshEstimateTotals(){
-    if(!lastEstimate)return;const itemTotal=lastEstimate.items.reduce((s,x)=>s+(Number(x.qty)||0)*(Number(x.price)||0),0);lastEstimate.clientMin=(lastEstimate.laborMin??0)+lastEstimate.removeMin+(lastEstimate.payer==='Client'?itemTotal:0);lastEstimate.clientMax=(lastEstimate.laborMax??0)+lastEstimate.removeMax+(lastEstimate.payer==='Client'?itemTotal:0);lastEstimate.partnerMaterials=lastEstimate.payer==='Partner'?itemTotal:0;
+  function refreshStoredEstimateTotals(estimate){
+    if(!estimate)return estimate;const itemTotal=(estimate.items||[]).reduce((sum,item)=>sum+(Number(item.qty)||0)*(Number(item.price)||0),0),removeMin=Number(estimate.removeMin)||0,removeMax=Number(estimate.removeMax)||0;
+    estimate.clientMin=(estimate.laborMin==null?0:Number(estimate.laborMin)||0)+removeMin+(estimate.payer==='Client'?itemTotal:0);estimate.clientMax=(estimate.laborMax==null?0:Number(estimate.laborMax)||0)+removeMax+(estimate.payer==='Client'?itemTotal:0);estimate.partnerMaterials=estimate.payer==='Partner'?itemTotal:0;return estimate;
   }
+  function refreshEstimateTotals(){if(lastEstimate)refreshStoredEstimateTotals(lastEstimate);}
   function updateEstimateLine(input){const idx=Number(input.dataset.line),key=input.dataset.key,value=Math.max(0,Number(input.value)||0);if(lastEstimate?.items[idx]){lastEstimate.items[idx][key]=value;refreshEstimateTotals();renderEstimateResult();}}
   function updateSavedEstimateStatus(status){if(!lastEstimate||savedEstimateSnapshot===null||!['Pending','Approved','Declined'].includes(status))return;const p=project(lastEstimate.projectId),e=p?.estimates?.find(x=>x.id===lastEstimate.id);if(!e){toast('This saved estimate is no longer available.');return;}if(JSON.stringify(e)!==savedEstimateSnapshot){toast('This estimate changed in another tab. Reopen it before updating its decision.');return;}e.approvalStatus=status;if(status==='Approved'&&['Lead','Measure scheduled','Estimate sent','Declined'].includes(p.status))p.status='Approved';if(!save())return;lastEstimate.approvalStatus=status;savedEstimateSnapshot=JSON.stringify(e);renderAll();renderEstimateResult();toast(`Estimate marked ${status.toLowerCase()}.`);}
   function saveEstimate(){if(!lastEstimate)return;if(!['Client','Partner'].includes(lastEstimate.payer)){toast('This estimate has no known material payer. Choose a payer and rebuild it before saving.');return;}let p=project(lastEstimate.projectId),created=false;if(lastEstimate.projectId&&!p){toast('The linked project is no longer available. Start a new quote.');return;}if(!p){const title=$('#quoteProjectTitle').value.trim();if(!title){toast('Add a project or quote name before saving this estimate.');$('#quoteProjectTitle').focus();return;}const linked=contact($('#quoteContact').value),isPartner=linked?.role==='Partner';p={id:uid(),title,clientId:linked&&!isPartner?linked.id:'',clientName:linked&&!isPartner?linked.name:'',town:$('#quoteTown').value.trim(),address:$('#quoteAddress').value.trim(),scope:lastEstimate.scope||'',status:'Estimate sent',floorType:floorTypeOptions().find(x=>x.value===lastEstimate.type)?.label||'',area:lastEstimate.workSurface==='floor'?Number(lastEstimate.area)||0:0,plannedDate:'',nextActionDate:'',nextAction:'',partnerId:isPartner?linked.id:'',materialPayer:lastEstimate.payer,conditions:'',rooms:[],estimates:[],photos:{before:[],after:[]},installChecklist:{},workLog:[]};ensureProjectOps(p);db.projects.unshift(p);lastEstimate.projectId=p.id;created=true;}if(JSON.stringify(p.crewItems??null)!==projectCrewSnapshot){if(created){db.projects=db.projects.filter(x=>x.id!==p.id);lastEstimate.projectId='';}toast('This job’s crew list changed in another tab. Reopen the job before saving.');return;}p.estimates=p.estimates||[];const saved={...lastEstimate,projectId:p.id,approvalStatus:lastEstimate.approvalStatus||'Pending',items:lastEstimate.items.map(x=>({...x})),crewItems:(lastEstimate.crewItems||[]).map(x=>({...x}))},index=p.estimates.findIndex(x=>x.id===lastEstimate.id);if(savedEstimateSnapshot!==null&&(index<0||JSON.stringify(p.estimates[index])!==savedEstimateSnapshot)){if(created){db.projects=db.projects.filter(x=>x.id!==p.id);lastEstimate.projectId='';}toast('This estimate changed in another tab. Reopen it before saving.');return;}if(index>=0)p.estimates.splice(index,1);p.estimates.unshift(saved);p.crewItems=structuredClone(saved.crewItems);if((lastEstimate.workSurface||'floor')==='floor')p.area=lastEstimate.area;if(lastEstimate.workSurface!=='subfloor-repair')p.floorType=floorTypeOptions().find(x=>x.value===lastEstimate.type)?.label||p.floorType;p.materialPayer=lastEstimate.payer;if(lastEstimate.scope)p.scope=lastEstimate.scope;if(!save()){if(created){lastEstimate.projectId='';renderEstimateResult();}return;}lastEstimate.projectId=p.id;lastEstimate.approvalStatus=saved.approvalStatus;savedEstimateSnapshot=JSON.stringify(saved);projectCrewSnapshot=JSON.stringify(p.crewItems);$('#estProject').value=p.id;renderAll();$('#estProject').value=p.id;renderEstimateResult();toast(created?'Estimate saved; a linked job was created from the quote.':'Estimate and shared job crew list saved to project.');}
@@ -922,9 +1170,12 @@
   function resetPrices(){if(!confirm('Restore material and labor prices to the current app defaults?'))return;db.materials=structuredClone(materialSeed);db.pricingVersion=pricingVersion;db.labor=structuredClone(laborSeed);if(!save())return;renderAll();toast('Pricing defaults restored.');}
 
   document.addEventListener('click',ev=>{
+    const assistantToggle=ev.target.closest('[data-assistant-toggle]');if(assistantToggle){toggleAssistantPanel();return;}
+    const assistantClose=ev.target.closest('[data-assistant-close]');if(assistantClose){toggleAssistantPanel(false);return;}
+    const assistantChoice=ev.target.closest('[data-assistant-choice]');if(assistantChoice){const intent={operation:assistantChoice.dataset.assistantOperation,entity:assistantChoice.dataset.assistantEntity},target=assistantTargetById(intent.entity,assistantChoice.dataset.assistantId,assistantChoice.dataset.assistantParentId,assistantChoice.dataset.assistantIndex,assistantChoice.dataset.assistantStage),question=assistantChoice.dataset.assistantQuestion||'';const response=target?assistantPerformAction(intent,question,target):{text:'That record is no longer available. Ask again to get a fresh list.'};const host=assistantChoice.closest('#assistantQuickPanel')?$('#assistantQuickTranscript'):$('#assistantTranscript');window.SotsCompanyAssistant.appendTurn(host,`Selected: ${target?.label||'record'}`,response);return;}
     const nav=ev.target.closest('[data-view]');if(nav){if(nav.dataset.officeTab)window.SotsBusinessSystems?.setTab(nav.dataset.officeTab);switchView(nav.dataset.view);return;}
-    if(window.SotsBusinessSystems?.handleTabClick(ev))return;
-    const assistantPrompt=ev.target.closest('[data-assistant-prompt]');if(assistantPrompt){askCompanyAssistant(assistantPrompt.dataset.assistantPrompt);return;}
+    if(window.SotsBusinessSystems?.handleTabClick(ev)){updateAssistantQuickContext();return;}
+    const assistantPrompt=ev.target.closest('[data-assistant-prompt]');if(assistantPrompt){const quick=assistantPrompt.closest('#assistantQuickPanel');askCompanyAssistant(assistantPrompt.dataset.assistantPrompt,quick?$('#assistantQuickTranscript'):$('#assistantTranscript'),quick?$('#assistantQuickQuestion'):$('#assistantQuestion'));return;}
     const assistantRoute=ev.target.closest('[data-assistant-route]');if(assistantRoute){if(assistantRoute.dataset.assistantTab)window.SotsBusinessSystems?.setTab(assistantRoute.dataset.assistantTab);switchView(assistantRoute.dataset.assistantRoute);return;}
     const openTeamDesk=ev.target.closest('[data-open-team-desk]');if(openTeamDesk){window.SotsBusinessSystems?.setTab('team');switchView('office');return;}
     const go=ev.target.closest('[data-go]');if(go){switchView(go.dataset.go);return;}
@@ -977,6 +1228,7 @@
   });
   document.addEventListener('submit',ev=>{if(window.SotsBusinessSystems?.handleSubmit(ev,businessContext()))return;});
   $('#assistantForm').addEventListener('submit',ev=>{ev.preventDefault();askCompanyAssistant($('#assistantQuestion').value);});
+  $('#assistantQuickForm').addEventListener('submit',ev=>{ev.preventDefault();askCompanyAssistant($('#assistantQuickQuestion').value,$('#assistantQuickTranscript'),$('#assistantQuickQuestion'));});
   document.addEventListener('change',ev=>{window.SotsBusinessSystems?.handleChange(ev,businessContext());});
   $('#dialogForm').addEventListener('submit',saveDialog);
   $('#dialogTabs').addEventListener('click',e=>{const button=e.target.closest('[data-edit-tab]');if(button)setEditDialogTab(Number(button.dataset.editTab));});

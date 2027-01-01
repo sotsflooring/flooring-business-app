@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const vm = require('node:vm');
 const path = require('node:path');
 
 const app = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
@@ -49,15 +50,15 @@ test('linked project context is shown in partners and linked schedule events wit
 });
 
 test('local-only app scripts and static assets are cache-busted', () => {
-  assert.match(html, /app\.js\?v=company-os-20270101-photos-issues/);
-  assert.match(html, /styles\.css\?v=company-os-20270101-v4/);
+  assert.match(html, /app\.js\?v=company-os-20270102-assistant-v1/);
+  assert.match(html, /styles\.css\?v=company-os-20270102-assistant-v1/);
   assert.match(html, /ui-overhaul\.css\?v=sots-contractor-20261231-v2/);
   assert.match(html, /business-migrations\.js\?v=sots-local-migrations-20261231-v2/);
   assert.match(html, /pricing-data\.js\?v=company-os-20261231-v2/);
   assert.match(html, /business-systems\.js\?v=company-os-20270101-v5/);
-  assert.match(html, /company-assistant\.js\?v=company-os-20261231-v3/);
+  assert.match(html, /company-assistant\.js\?v=company-os-20270102-assistant-v1/);
   assert.match(html, /job-message\.js\?v=office-job-message-20261230-v3/);
-  assert.match(serviceWorker, /sots-flooring-company-os-v12/);
+  assert.match(serviceWorker, /sots-flooring-company-os-v13/);
   assert.doesNotMatch(html, /drive-sync\.js|gmail-integration\.js|drive-config\.js/);
 });
 
@@ -264,4 +265,110 @@ test('edit and photo dialogs use accessible tabs, preserve inactive values, vali
   assert.match(app, /function setPhotoDialogTab\(key\)/);
   assert.match(ui, /height:100dvh;min-height:100dvh;max-width:none;max-height:100dvh/);
   assert.match(ui, /\.photo-dialog-panel\{flex:1;min-height:0;overflow:auto/);
+});
+
+test('assistant bubble is global, PIN-gated, responsive, and uses the same quick and full assistant action flow', () => {
+  assert.match(html, /id="assistantLauncher"[^>]*data-assistant-toggle/);
+  assert.match(html, /id="assistantQuickPanel"[^>]*aria-label="Quick company assistant"/);
+  assert.match(html, /id="assistantQuickForm"/);
+  assert.match(styles, /body\.pin-locked #assistantLauncher,body\.pin-locked #assistantQuickPanel/);
+  assert.match(styles, /\.assistant-quick-panel\[hidden\]/);
+  assert.match(app, /function assistantPageContext\(\)/);
+  assert.match(app, /function updateAssistantQuickContext\(\)/);
+  assert.match(app, /assistantQuickForm/);
+  assert.match(app, /data-assistant-choice/);
+});
+
+test('assistant edit and delete actions stay in place, clarify targets, and reuse guarded record handlers', () => {
+  const actionFlow = app.slice(app.indexOf('function assistantPerformAction'), app.indexOf('function askCompanyAssistant'));
+  assert.match(actionFlow, /assistantChoices/);
+  assert.match(actionFlow, /openDialog\('project',target\.id\)/);
+  assert.match(actionFlow, /openDialog\('estimate','assistant-edit'/);
+  assert.match(actionFlow, /openDialog\('line','assistant-edit'/);
+  assert.match(actionFlow, /openDialog\('crew','assistant-edit'/);
+  assert.match(actionFlow, /deleteThing\('layout',target\.id\)/);
+  assert.match(actionFlow, /createPhotoForProject/);
+  assert.doesNotMatch(actionFlow, /switchView\('office'\)/, 'edit and delete dispatch should not navigate to a workspace');
+  assert.match(app, /dataset\.assistantQuestion/);
+  assert.match(app, /normalizeCashAppLink\(cashRaw\)/);
+  assert.match(app, /normalizeSquareLink\(squareRaw\)/);
+});
+
+test('saved estimate assistant line changes recalculate stored totals for the material payer', () => {
+  const start = app.indexOf('function refreshStoredEstimateTotals');
+  const end = app.indexOf('function refreshEstimateTotals', start);
+  const sandbox = {};
+  vm.runInNewContext(`${app.slice(start, end)};globalThis.recalculate=refreshStoredEstimateTotals;`, sandbox);
+  const estimate = { payer: 'Client', laborMin: 50, laborMax: 75, removeMin: 5, removeMax: 8, items: [{ qty: 2, price: 10 }, { qty: 3, price: 0 }] };
+  sandbox.recalculate(estimate);
+  assert.equal(estimate.clientMin, 75);
+  assert.equal(estimate.clientMax, 103);
+  assert.equal(estimate.partnerMaterials, 0);
+  estimate.payer = 'Partner';
+  sandbox.recalculate(estimate);
+  assert.equal(estimate.clientMin, 55);
+  assert.equal(estimate.clientMax, 83);
+  assert.equal(estimate.partnerMaterials, 20);
+});
+
+test('assistant saved estimate edits limit metadata to safe fields, preserve active drafts, and return changed estimates to Pending', () => {
+  const estimateStart = app.indexOf('    estimate:[');
+  const estimateSchema = app.slice(estimateStart, app.indexOf('    paymentSettings:[', estimateStart));
+  assert.match(estimateSchema, /name:'label'/);
+  assert.match(estimateSchema, /name:'scope'/);
+  for (const unsafe of ["name:'area'", "name:'payer'", "name:'type'", "name:'workSurface'"]) assert.doesNotMatch(estimateSchema, new RegExp(unsafe));
+  const saveDialog = app.slice(app.indexOf('function saveDialog'), app.indexOf('function deleteThing'));
+  assert.match(saveDialog, /assistantActiveEstimateIsDirtyFor\(opts\.projectId,saved\)/);
+  assert.match(saveDialog, /refreshStoredEstimateTotals\(saved\)/);
+  assert.match(saveDialog, /saved\.approvalStatus='Pending'/);
+  const actionFlow = app.slice(app.indexOf('function assistantCreateRecord'), app.indexOf('function assistantPerformAction'));
+  assert.match(actionFlow, /explicitSavedTarget/);
+  assert.match(actionFlow, /active draft has unsaved changes/);
+  assert.match(app, /The saved totals will be recalculated and its approval status will return to Pending/);
+});
+
+test('assistant resolves duplicate room and material names by the explicitly named project', () => {
+  const data = { projects: [
+    { id: 'maple', title: 'Maple Place', rooms: [{ id: 'maple-kitchen', name: 'Kitchen', surfaceType: 'floor' }], estimates: [{ id: 'maple-estimate', label: 'Main estimate', items: [{ id: 'maple-reducer', name: 'Reducer' }] }] },
+    { id: 'oak', title: 'Oak Place', rooms: [{ id: 'oak-kitchen', name: 'Kitchen', surfaceType: 'floor' }], estimates: [{ id: 'oak-estimate', label: 'Main estimate', items: [{ id: 'oak-reducer', name: 'Reducer' }] }] }
+  ] };
+  const sandbox = {
+    db: data,
+    project: id => data.projects.find(item => item.id === id),
+    surfaceTypeOf: room => room?.surfaceType || 'floor',
+    surfaceLabel: surface => ({ floor: 'Floor', stairs: 'Stairs' }[surface] || 'Floor'),
+    layoutRoomKey: (room, index) => room?.id || `legacy-room-${index}`
+  };
+  const start = app.indexOf('function assistantNormalize');
+  const end = app.indexOf('function assistantParseAssignments');
+  vm.runInNewContext(`${app.slice(start, end)};globalThis.resolve=assistantResolveTarget;`, sandbox);
+  const room = sandbox.resolve('room', 'Edit room Kitchen for Oak Place').target;
+  const item = sandbox.resolve('materialLine', 'Edit material item Reducer for Oak Place').target;
+  assert.equal(room?.id, 'oak-kitchen');
+  assert.equal(room?.parentId, 'oak');
+  assert.equal(item?.id, 'oak-reducer');
+  assert.equal(item?.parentId, 'oak');
+});
+
+test('assistant applies contact-role and room-surface controllers before their dependent prefills', () => {
+  const start = app.indexOf('function assistantEscapeRegex');
+  const end = app.indexOf('function assistantApplyDialogValues');
+  class FakeEvent { constructor(type, options) { this.type = type; this.bubbles = options?.bubbles; } }
+  const sandbox = { Event: FakeEvent };
+  vm.runInNewContext(`${app.slice(start, end)};globalThis.apply=assistantApplyValuesToForm;`, sandbox);
+  const role = { name: 'role', tagName: 'SELECT', value: 'Lead', options: ['Client', 'Lead', 'Partner'].map(value => ({ value, textContent: value })), dispatchEvent(event) { if (event.type === 'change') laborShare.disabled = this.value !== 'Partner'; } };
+  const laborShare = { name: 'laborSharePercent', tagName: 'INPUT', value: '', disabled: true, dispatchEvent() {} };
+  const contactForm = { elements: [role, laborShare] };
+  sandbox.apply(contactForm, [{ name: 'laborSharePercent', label: 'Agreed labor-share rate (%)' }, { name: 'role', label: 'Relationship' }], 'Create partner contact role=Partner laborSharePercent=12.5');
+  assert.equal(role.value, 'Partner');
+  assert.equal(laborShare.value, '12.5');
+  assert.equal(laborShare.disabled, false);
+
+  const surface = { name: 'surfaceType', tagName: 'SELECT', value: 'floor', options: ['floor', 'stairs', 'wall'].map(value => ({ value, textContent: value })), dispatchEvent(event) { if (event.type === 'change') stepCount.disabled = this.value !== 'stairs'; } };
+  const stepCount = { name: 'stepCount', tagName: 'INPUT', value: '', disabled: true, dispatchEvent() {} };
+  const roomForm = { elements: [surface, stepCount] };
+  sandbox.apply(roomForm, [{ name: 'stepCount', label: 'Number of steps' }, { name: 'surfaceType', label: 'Work surface' }], 'Create room Kitchen surfaceType=stairs stepCount=12');
+  assert.equal(surface.value, 'stairs');
+  assert.equal(stepCount.value, '12');
+  assert.equal(stepCount.disabled, false);
 });

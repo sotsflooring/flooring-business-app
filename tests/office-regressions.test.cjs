@@ -9,6 +9,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const styles = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
 const ui = fs.readFileSync(path.join(__dirname, '..', 'ui-overhaul.css'), 'utf8');
 const business = fs.readFileSync(path.join(__dirname, '..', 'business-systems.js'), 'utf8');
+const assistant = require(path.join(__dirname, '..', 'company-assistant.js'));
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.webmanifest'), 'utf8'));
 const serviceWorker = fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8');
 
@@ -40,6 +41,18 @@ test('estimate builds require a known payer and legacy unknown-payer estimates a
   assert.match(html, /<option value="Client" selected>Client<\/option><option value="Partner">Partner<\/option><option value="">Not set<\/option>/);
 });
 
+test('assistant routes new estimates to the in-place builder and keeps payer choice required', () => {
+  assert.deepEqual(assistant.parseActionIntent('Create an estimate for the Oak job'), { operation: 'create', entity: 'estimate', roleHint: '' });
+  const createFlow = app.slice(app.indexOf('function assistantCreateRecord'), app.indexOf('function assistantDeleteTarget'));
+  assert.match(createFlow, /openDialog\('estimateBuild','',\{record:defaults\}\)/);
+  assert.match(createFlow, /Confirm the measured area and choose who pays for materials/);
+  assert.match(app, /name:'payer'.*required:true/);
+  const builder = app.slice(app.indexOf('function assistantEstimateBuildDefaults'), app.indexOf('function assistantUpdatePhotoRecord'));
+  assert.doesNotMatch(builder, /customerContactId:p\?\.clientId\|\|p\?\.partnerId/);
+  assert.match(builder, /\$\('#quoteContact'\)\.value=obj\.customerContactId\|\|''/);
+  assert.match(app, /\$\('#field-type'\)\.addEventListener\('change',\(\)=>assistantSyncEstimateBuildForm\(true\)\)/);
+});
+
 test('linked project context is shown in partners and linked schedule events without merging event records', () => {
   assert.match(app, /linkedProjects=partner\?db\.projects\.filter\(p=>p\.partnerId===c\.id\):\[\]/);
   assert.match(app, /linkedProjects\.map\(linkedProjectMarkup\)/);
@@ -50,15 +63,15 @@ test('linked project context is shown in partners and linked schedule events wit
 });
 
 test('local-only app scripts and static assets are cache-busted', () => {
-  assert.match(html, /app\.js\?v=company-os-20270102-assistant-v2/);
-  assert.match(html, /styles\.css\?v=company-os-20270102-assistant-v2/);
+  assert.match(html, /app\.js\?v=company-os-20270102-assistant-v3/);
+  assert.match(html, /styles\.css\?v=company-os-20270102-assistant-v3/);
   assert.match(html, /ui-overhaul\.css\?v=sots-contractor-20261231-v2/);
   assert.match(html, /business-migrations\.js\?v=sots-local-migrations-20261231-v2/);
   assert.match(html, /pricing-data\.js\?v=company-os-20261231-v2/);
   assert.match(html, /business-systems\.js\?v=company-os-20270102-v6/);
-  assert.match(html, /company-assistant\.js\?v=company-os-20270102-assistant-v2/);
+  assert.match(html, /company-assistant\.js\?v=company-os-20270102-assistant-v3/);
   assert.match(html, /job-message\.js\?v=office-job-message-20261230-v3/);
-  assert.match(serviceWorker, /sots-flooring-company-os-v14/);
+  assert.match(serviceWorker, /sots-flooring-company-os-v15/);
   assert.doesNotMatch(html, /drive-sync\.js|gmail-integration\.js|drive-config\.js/);
 });
 
@@ -212,6 +225,44 @@ test('during and issue-report stages use the existing timeline, attachment, and 
   assert.match(app, /stage:\$\('#photoStageSelect'\)\.value\|\|'measure',kind:'note'/);
   assert.match(app, /Reports are not sent automatically/);
   assert.match(html, /including during work and issue \/ error reports/);
+});
+
+test('assistant and project gallery edit photo/video records in place, including stage moves and replacement', () => {
+  assert.deepEqual(assistant.parseActionIntent('Edit project photo Kitchen demo'), { operation: 'edit', entity: 'photo', roleHint: '' });
+  assert.deepEqual(assistant.parseActionIntent('Delete project video walkthrough'), { operation: 'delete', entity: 'photo', roleHint: '' });
+  assert.match(app, /if\(intent\.operation==='edit'&&entity==='photo'\)\{\s*openDialog\('photo',target\.id/);
+  assert.match(app, /stage:target\.stage,record:target\.record/);
+  assert.match(app, /if\(kind==='photo'\)record=\{\.\.\.\(opts\.record\|\|\{\}\),stage:opts\.stage\|\|'before'\}/);
+  assert.match(app, /data-edit-photo="\$\{esc\(media\.id\)\}"/);
+  assert.match(app, /openProjectPhotoEditor\(editPhoto\.dataset\.editPhoto,editPhoto\.dataset\.photoStage\)/);
+  const record = { id: 'media-1', name: 'Original', type: 'video/mp4', mediaStored: true, size: 64 };
+  const projectRecord = { id: 'job-1', photos: { before: [record], during: [], 'issue-report': [], after: [] }, workLog: [{ id: 'log-1', photoId: 'media-1', stage: 'before', text: 'Original media' }] };
+  const stages = ['before', 'during', 'issue-report', 'after'].map(key => ({ key }));
+  const sandbox = {
+    project: id => id === projectRecord.id ? projectRecord : null,
+    ensureProjectOps: () => {},
+    projectPhotoStages: stages,
+    structuredClone,
+    save: () => true,
+    uid: () => 'media-2'
+  };
+  const start = app.indexOf('function assistantUpdatePhotoRecord');
+  const end = app.indexOf('async function saveDialog', start);
+  vm.runInNewContext(`${app.slice(start, end)};globalThis.update=assistantUpdatePhotoRecord;`, sandbox);
+  const originalSnapshot = JSON.stringify(record);
+  assert.equal(sandbox.update('job-1', 'media-1', 'Renamed walkthrough', 'during', null, originalSnapshot).ok, true);
+  assert.equal(projectRecord.photos.before.length, 0);
+  assert.equal(projectRecord.photos.during[0].name, 'Renamed walkthrough');
+  assert.equal(projectRecord.workLog[0].stage, 'during');
+  const movedSnapshot = JSON.stringify(projectRecord.photos.during[0]);
+  const replaced = sandbox.update('job-1', 'media-1', 'Replacement video', 'issue-report', { id: 'media-2', type: 'video/webm', size: 128 }, movedSnapshot);
+  assert.equal(replaced.ok, true);
+  assert.equal(replaced.oldMediaId, 'media-1');
+  assert.equal(projectRecord.photos.during.length, 0);
+  assert.equal(projectRecord.photos['issue-report'][0].id, 'media-2');
+  assert.equal(projectRecord.workLog[0].photoId, 'media-2');
+  assert.equal(projectRecord.workLog[0].stage, 'issue-report');
+  assert.equal(sandbox.update('job-1', 'media-2', 'Stale attempt', 'after', null, movedSnapshot).ok, false);
 });
 
 test('photo/video backups include stored media and restore it into IndexedDB', () => {
@@ -390,7 +441,7 @@ test('assistant applies contact-role and room-surface controllers before their d
   const start = app.indexOf('function assistantEscapeRegex');
   const end = app.indexOf('function assistantApplyDialogValues');
   class FakeEvent { constructor(type, options) { this.type = type; this.bubbles = options?.bubbles; } }
-  const sandbox = { Event: FakeEvent };
+  const sandbox = { Event: FakeEvent, assistantNormalize: value => String(value ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim() };
   vm.runInNewContext(`${app.slice(start, end)};globalThis.apply=assistantApplyValuesToForm;`, sandbox);
   const role = { name: 'role', tagName: 'SELECT', value: 'Lead', options: ['Client', 'Lead', 'Partner'].map(value => ({ value, textContent: value })), dispatchEvent(event) { if (event.type === 'change') laborShare.disabled = this.value !== 'Partner'; } };
   const laborShare = { name: 'laborSharePercent', tagName: 'INPUT', value: '', disabled: true, dispatchEvent() {} };

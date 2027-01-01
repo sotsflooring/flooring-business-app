@@ -193,8 +193,8 @@
       ['room', /\b(?:rooms?|layouts?|measurements?)\b/i],
       ['event', /\b(?:calendar event|schedule event|appointment|visit|event|schedule)\b/i],
       ['contact', /\b(?:client|customer|lead|partner|contact)\b/i],
-      ['project', /\b(?:project|job)\b/i],
-      ['photo', /\b(?:photo|picture|image|media|issue report|error report)\b/i]
+      ['project', /\b(?:project|job)\b(?!\s+(?:photos?|pictures?|images?|videos?|media)\b)/i],
+      ['photo', /\b(?:photos?|pictures?|images?|videos?|media|issue report|error report)\b/i]
     ];
     const matches = entityMatchers.flatMap(([entity, pattern]) => {
       const match = pattern.exec(source);

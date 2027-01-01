@@ -258,11 +258,11 @@
     $('#photoDialogTitle').textContent=p.title;
     const checklist=installStages.map(stage=>{const x=p.installChecklist[stage.key];return `<article class="checklist-card"><label class="checklist-done"><input type="checkbox" data-checklist-field="done" data-step-key="${stage.key}" ${x.done?'checked':''}><span>${esc(stage.label)}</span></label><label>Target date<input type="date" data-checklist-field="date" data-step-key="${stage.key}" value="${esc(x.date)}"></label><label>Notes<textarea data-checklist-field="notes" data-step-key="${stage.key}" rows="2" placeholder="Add a short note…">${esc(x.notes)}</textarea></label></article>`;}).join('');
     const albumKeys=['before','during','issue-report','after'];
-    const albums=albumKeys.map(key=>{const stage=projectPhotoStages.find(x=>x.key===key),items=p.photos[key]||[];const kicker=({before:'STARTING CONDITION',during:'WORK IN PROGRESS','issue-report':'ISSUES TO REPORT',after:'FINISHED WORK'})[key]||'PROJECT STAGE';const emptyText=({before:'No starting-condition media yet.',during:'No during-work media yet.','issue-report':'No issue / error evidence yet.',after:'No finished-work media yet.'})[key]||'No media yet.';const cards=items.map(media=>`<figure class="photo-card">${projectMediaElement(media,`${stage.label} · ${p.title}`)}<figcaption><span title="${esc(media.name||'Project media')}">${esc(media.name||'Project media')}</span><button class="remove-line" type="button" data-remove-photo="${esc(media.id)}" data-photo-stage="${key}" aria-label="Remove ${esc(media.name||'media')}">×</button></figcaption></figure>`).join('');return `<section class="photo-stage"><div class="photo-stage-head"><div><p class="eyebrow">${kicker}</p><b>${esc(stage.label)} · ${items.length}</b></div><button class="mini-btn" type="button" data-add-photo-stage="${key}">＋ Add photos / videos</button></div><div class="photo-grid">${cards||`<div class="photo-empty">${emptyText} Add multiple photos or videos at once.</div>`}</div></section>`;}).join('');
+    const albums=albumKeys.map(key=>{const stage=projectPhotoStages.find(x=>x.key===key),items=p.photos[key]||[];const kicker=({before:'STARTING CONDITION',during:'WORK IN PROGRESS','issue-report':'ISSUES TO REPORT',after:'FINISHED WORK'})[key]||'PROJECT STAGE';const emptyText=({before:'No starting-condition media yet.',during:'No during-work media yet.','issue-report':'No issue / error evidence yet.',after:'No finished-work media yet.'})[key]||'No media yet.';const cards=items.map(media=>`<figure class="photo-card">${projectMediaElement(media,`${stage.label} · ${p.title}`)}<figcaption><span title="${esc(media.name||'Project media')}">${esc(media.name||'Project media')}</span><span class="photo-card-actions"><button class="mini-btn" type="button" data-edit-photo="${esc(media.id)}" data-photo-stage="${key}">Edit</button><button class="remove-line" type="button" data-remove-photo="${esc(media.id)}" data-photo-stage="${key}" aria-label="Remove ${esc(media.name||'media')}">×</button></span></figcaption></figure>`).join('');return `<section class="photo-stage"><div class="photo-stage-head"><div><p class="eyebrow">${kicker}</p><b>${esc(stage.label)} · ${items.length}</b></div><button class="mini-btn" type="button" data-add-photo-stage="${key}">＋ Add photos / videos</button></div><div class="photo-grid">${cards||`<div class="photo-empty">${emptyText} Add multiple photos or videos at once.</div>`}</div></section>`;}).join('');
     const notes=p.workLog.filter(x=>x.kind==='note').map(x=>({kind:'note',stage:x.stage,text:x.text||'',at:x.createdAt||'',id:x.id}));
     const media=projectPhotoStages.flatMap(stage=>(p.photos[stage.key]||[]).map(item=>({kind:'media',stage:stage.key,media:item,at:item.addedAt||'',id:item.id})));
     const timeline=[...notes,...media].sort((a,b)=>(Date.parse(b.at)||0)-(Date.parse(a.at)||0));
-    const timelineHTML=timeline.length?timeline.map(item=>{const warranty=item.kind==='media'&&item.media.warrantyId?p.warranties.find(x=>x.id===item.media.warrantyId):null,label=warranty?`Warranty / callback · ${warranty.productDetails}`:projectPhotoStages.find(x=>x.key===item.stage)?.label||'Project note',date=item.at?dateText(String(item.at).slice(0,10)):'Date not recorded';return item.kind==='media'?`<article class="timeline-entry"><span class="timeline-marker photo-marker">${String(item.media.type||'').startsWith('video/')?'▶':'▧'}</span><div class="timeline-content"><div class="timeline-entry-head"><b>${esc(label)} · ${String(item.media.type||'').startsWith('video/')?'video':'photo'}</b><small>${esc(date)}</small></div>${projectMediaElement(item.media,`${label} for ${p.title}`,'timeline-image')}<div class="timeline-entry-foot"><span title="${esc(item.media.name||'Project media')}">${esc(item.media.name||'Project media')}</span><button class="remove-line" data-remove-photo="${esc(item.id)}" data-photo-stage="${esc(item.stage)}" aria-label="Remove media">×</button></div></div></article>`:`<article class="timeline-entry"><span class="timeline-marker">✎</span><div class="timeline-content"><div class="timeline-entry-head"><b>${esc(label)} · note</b><small>${esc(date)}</small></div><p>${esc(item.text)}</p></div></article>`;}).join(''):`<div class="photo-empty">No checklist updates, notes, photos, or videos in this timeline yet.</div>`;
+    const timelineHTML=timeline.length?timeline.map(item=>{const warranty=item.kind==='media'&&item.media.warrantyId?p.warranties.find(x=>x.id===item.media.warrantyId):null,label=warranty?`Warranty / callback · ${warranty.productDetails}`:projectPhotoStages.find(x=>x.key===item.stage)?.label||'Project note',date=item.at?dateText(String(item.at).slice(0,10)):'Date not recorded';return item.kind==='media'?`<article class="timeline-entry"><span class="timeline-marker photo-marker">${String(item.media.type||'').startsWith('video/')?'▶':'▧'}</span><div class="timeline-content"><div class="timeline-entry-head"><b>${esc(label)} · ${String(item.media.type||'').startsWith('video/')?'video':'photo'}</b><small>${esc(date)}</small></div>${projectMediaElement(item.media,`${label} for ${p.title}`,'timeline-image')}<div class="timeline-entry-foot"><span title="${esc(item.media.name||'Project media')}">${esc(item.media.name||'Project media')}</span><span class="photo-card-actions"><button class="mini-btn" type="button" data-edit-photo="${esc(item.id)}" data-photo-stage="${esc(item.stage)}">Edit</button><button class="remove-line" data-remove-photo="${esc(item.id)}" data-photo-stage="${esc(item.stage)}" aria-label="Remove media">×</button></span></div></div></article>`:`<article class="timeline-entry"><span class="timeline-marker">✎</span><div class="timeline-content"><div class="timeline-entry-head"><b>${esc(label)} · note</b><small>${esc(date)}</small></div><p>${esc(item.text)}</p></div></article>`;}).join(''):`<div class="photo-empty">No checklist updates, notes, photos, or videos in this timeline yet.</div>`;
     const num=x=>x!==''&&x!=null&&Number.isFinite(Number(x))?Number(x):null,contract=num(p.contractAmount),paid=num(p.amountPaid),balance=contract!==null&&paid!==null?Math.max(0,contract-paid):null;
     $('#projectPhotoGallery').innerHTML=`<section class="install-checklist"><div class="timeline-section-head"><div><p class="eyebrow">INSTALL CHECKLIST</p><h3>Track the work as it moves</h3></div><span>Check each step, add a date, or leave a note.</span></div><div class="checklist-grid">${checklist}</div></section><section class="before-after-gallery"><div class="timeline-section-head"><div><p class="eyebrow">PROJECT PHOTO & VIDEO ALBUMS</p><h3>Project photos & issue evidence</h3></div><span>For errors, add a timeline note, choose Issue / error report, and attach photos.</span></div><div class="photo-albums-grid">${albums}</div></section><section class="timeline-add"><div><p class="eyebrow">PROJECT LOG</p><b>Add to the timeline</b></div><label>Stage<select id="photoStageSelect">${projectPhotoStages.map(x=>`<option value="${x.key}">${esc(x.label)}</option>`).join('')}</select></label><label class="timeline-note-field">Work / issue note<textarea id="projectTimelineNote" rows="2" placeholder="For an issue, describe what needs reporting; then attach evidence in the Issue / error report stage. Reports are not sent automatically."></textarea></label><div class="timeline-add-actions"><button class="mini-btn" id="addTimelineNote" type="button">Add note</button><button class="mini-btn" id="addProjectPhoto" type="button">＋ Add photos / videos</button></div><input id="projectPhotoInput" type="file" accept="image/*,video/*" multiple hidden></section><section class="project-timeline"><div class="timeline-section-head"><div><p class="eyebrow">ONE JOB HISTORY</p><h3>All job photos, videos & notes</h3></div><span>${timeline.length} item${timeline.length===1?'':'s'}</span></div><div class="timeline-list">${timelineHTML}</div></section><section class="closeout-packet"><div><p class="eyebrow">CUSTOMER CLOSEOUT</p><h3>Walkthrough, final photos & balance</h3></div><div class="closeout-balance"><span>Payment · ${esc(p.paymentStatus||'Not recorded')}</span><b>Balance due · ${balance===null?'Not recorded':money(balance)}</b></div><p><b>Care instructions</b><br>${esc(p.careInstructions||'Not recorded. Add product-specific care instructions in Edit project before sharing.')}</p><p><b>Closeout notes</b><br>${esc(p.closeoutNotes||'No closeout note recorded.')}</p><button class="btn btn-outline" id="printCloseoutPacket" type="button">Print closeout packet</button></section>${renderChangeOrders(p)}${renderWarrantyRecords(p)}${renderPostWalkthroughReminders(p)}`;
     const gallery=$('#projectPhotoGallery'),groups={albums:[],progress:[],closeout:[]};
@@ -293,6 +293,7 @@
     return `<section class="project-workflow-section"><div class="timeline-section-head"><div><p class="eyebrow">AFTER THE WALKTHROUGH</p><h3>Review & referral reminders</h3></div><span>${reminders.filter(x=>x.status==='pending').length} pending</span></div><p class="workflow-note">These are manual reminders only. Open the project and send any message yourself.</p><div class="reminder-list">${rows}</div></section>`;
   }
   function openProjectPhotos(projectId){const p=project(projectId);if(!p)return;activePhotoProjectId=projectId;ensureProjectOps(p);renderPhotoDialog();$('#photosDialog').showModal();}
+  function openProjectPhotoEditor(mediaId,stage){const p=project(activePhotoProjectId),record=p?.photos?.[stage]?.find(item=>item.id===mediaId);if(!p||!record){toast('That photo or video is no longer available.');return;}openDialog('photo',mediaId,{projectId:p.id,stage,record});}
   function saveChecklistField(stepKey,field,value){const p=project(activePhotoProjectId);if(!p)return;ensureProjectOps(p);const step=p.installChecklist[stepKey];if(!step)return;let text='';if(field==='done'){step.done=!!value;text=`Checklist ${value?'completed':'reopened'}.`;}else if(field==='date'){step.date=String(value||'');text=value?`Target date set to ${dateText(value)}.`:'Target date cleared.';}else if(field==='notes'){step.notes=String(value||'');text=step.notes.trim()?`Checklist note: ${step.notes.trim()}`:'';}else return;step.updatedAt=new Date().toISOString();if(text)p.workLog.unshift({id:uid(),stage:stepKey,kind:'note',text,createdAt:step.updatedAt});if(stepKey==='walkthrough'&&field==='done'&&value&&!p.followups.some(x=>x.kind==='review'||x.kind==='referral')){p.followups.push({id:uid(),kind:'review',dueDate:offsetDate(2),status:'pending',createdAt:step.updatedAt},{id:uid(),kind:'referral',dueDate:offsetDate(5),status:'pending',createdAt:step.updatedAt});}if(!save())return;renderAll();}
   function createWalkthroughReminders(){const p=project(activePhotoProjectId);if(!p)return;ensureProjectOps(p);if(!p.installChecklist.walkthrough.done||p.followups.some(x=>x.kind==='review'||x.kind==='referral'))return;const createdAt=new Date().toISOString();p.followups.push({id:uid(),kind:'review',dueDate:offsetDate(2),status:'pending',createdAt},{id:uid(),kind:'referral',dueDate:offsetDate(5),status:'pending',createdAt});if(!save())return;renderAll();toast('Manual review and referral reminders created.');}
   function addChangeOrder(){
@@ -624,12 +625,43 @@
       {name:'qty',label:'Quantity needed',type:'number',min:0,step:0.1,required:true,placeholder:'1'},
       {name:'unit',label:'Unit',placeholder:'pack, each, set, box…'}
     ],
+    estimateBuild:[
+      {name:'projectId',label:'Project',type:'select',options:()=>db.projects.map(p=>[p.id,`${p.title} · ${p.clientName||p.town||'Project'}`]),empty:'Create a new project from this estimate'},
+      {name:'projectTitle',label:'Project / quote name',aliases:['project name','quote name'],placeholder:'Required when no project is selected'},
+      {name:'customerContactId',label:'Customer / property contact',type:'select',options:()=>db.contacts.map(c=>[c.id,`${c.name}${c.company?` · ${c.company}`:''} · ${c.role||'Contact'}`]),empty:'Not linked'},
+      {name:'room',label:'Room / work area',required:true,placeholder:'Kitchen, stairs, west wall…'},
+      {name:'area',label:'Measured area (sq ft)',type:'number',min:1,step:0.01,required:true},
+      {name:'surface',label:'Work surface',type:'select',options:()=>surfaceOptions().map(o=>[o.value,o.label])},
+      {name:'stepCount',label:'Number of steps',type:'number',min:0,step:1,placeholder:'Optional'},
+      {name:'stairWidth',label:'Stair width (feet)',type:'number',min:0,step:0.1,placeholder:'Optional'},
+      {name:'type',label:'Flooring requested',type:'select',options:()=>[['auto','Auto-select from room conditions'],...floorTypeOptions().map(o=>[o.value,o.label])]},
+      {name:'condition',label:'Room conditions',type:'select',options:()=>[['standard','Standard household'],['pets','Pets / heavy traffic'],['moisture','Moisture-prone'],['budget','Budget-first']]},
+      {name:'materialId',label:'Material selection',type:'select',options:()=>db.materials.map(m=>[m.id,m.product||m.name])},
+      {name:'repairMaterial',label:'Repair material / scope',placeholder:'Subfloor repair materials'},
+      {name:'unitPrice',label:'Material price ($ / sq ft)',type:'number',min:0,step:0.01},
+      {name:'waste',label:'Waste allowance',type:'select',options:()=>[['5','5% · simple layout'],['10','10% · standard'],['15','15% · complex / stairs']]},
+      {name:'includeRemoval',label:'Include removal',type:'checkbox'},
+      {name:'existing',label:'Existing floor',type:'select',options:()=>[['carpet','Carpet & pad'],['resilient','LVP / laminate / hardwood'],['tile','Tile & mortar']]},
+      {name:'includeTrim',label:'Include trim / transitions',type:'checkbox'},
+      {name:'trimFeet',label:'Trim (linear feet)',type:'number',min:0,step:0.1},
+      {name:'payer',label:'Material payer',type:'select',options:()=>[['Client','Client'],['Partner','Partner']],empty:'Choose who pays',required:true},
+      {name:'partnerName',label:'Partner / company (optional)',placeholder:'If partner pays, name them'},
+      {name:'label',label:'Estimate label',placeholder:'Flooring estimate'},
+      {name:'town',label:'Town'},
+      {name:'address',label:'Job address'},
+      {name:'scope',label:'Scope & inclusions',type:'textarea',placeholder:'Rooms, flooring, preparation, removal, trim, and exclusions'}
+    ],
     estimate:[
       {name:'label',label:'Estimate name',required:true},
       {name:'room',label:'Room / work area'},
       {name:'scope',label:'Scope',type:'textarea'},
       {name:'town',label:'Town'},
       {name:'address',label:'Job address'}
+    ],
+    photo:[
+      {name:'name',label:'Display name',required:true,maxlength:160},
+      {name:'stage',label:'Project stage',type:'select',options:()=>projectPhotoStages.map(s=>[s.key,s.label])},
+      {name:'replacement',label:'Replace photo or video file (optional)',type:'file',accept:'image/*,video/*'}
     ],
     paymentSettings:[
       {name:'cashApp',label:'Cash App $Cashtag or link',placeholder:'$YourCashtag or https://cash.app/$…'},
@@ -697,7 +729,8 @@
       const opts=typeof f.options==='function'?f.options():(f.options||[]);
       input=`<select id="${id}" name="${f.name}" ${req}>${f.empty?`<option value="">${esc(f.empty)}</option>`:''}${opts.map(o=>`<option value="${esc(o[0])}" ${String(value)===String(o[0])?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`;
     }else if(f.type==='textarea')input=`<textarea id="${id}" name="${f.name}" placeholder="${esc(f.placeholder||'')}" ${req}>${esc(value)}</textarea>`;
-    else input=`<input id="${id}" name="${f.name}" type="${f.type||'text'}" value="${esc(value)}" placeholder="${esc(f.placeholder||'')}" ${f.min!=null?`min="${f.min}"`:''} ${f.step?`step="${f.step}"`:''} ${req}>`;
+    else if(f.type==='file')input=`<input id="${id}" name="${f.name}" type="file" ${f.accept?`accept="${esc(f.accept)}"`:''}>`;
+    else input=`<input id="${id}" name="${f.name}" type="${f.type||'text'}" value="${esc(value)}" placeholder="${esc(f.placeholder||'')}" ${f.min!=null?`min="${f.min}"`:''} ${f.step?`step="${f.step}"`:''} ${f.maxlength?`maxlength="${f.maxlength}"`:''} ${req}>`;
     return `<label for="${id}" data-required="${f.required?'true':'false'}"${f.when?` data-when="${f.when}"`:''}${f.whenSurface?` data-when-surface="${f.whenSurface}"`:''}${f.whenRole?` data-when-role="${f.whenRole}"`:''}>${esc(f.label)}${input}</label>`;
   }
   function syncContactRoleFields(){const role=$('#field-role')?.value||'Lead';$$('[data-when-role]',$('#dialogFields')).forEach(label=>{const show=label.dataset.whenRole.split(',').includes(role);label.hidden=!show;const input=$('input,select,textarea',label);if(input)input.disabled=!show;});}
@@ -733,10 +766,13 @@
     $('#dialogFields').innerHTML=groups.map((g,i)=>`<section class="edit-tab-panel" id="dialogPanel-${i}" role="tabpanel" aria-labelledby="dialogTab-${i}" data-edit-panel="${i}" ${i?'hidden':''}>${g.fields.map(f=>fieldHTML(f,record[f.name]??(f.name==='shape'?'rectangle':''))).join('')}</section>`).join('');
   }
   function openDialog(kind,id='',opts={}){
-    const storedEstimate=opts.projectId?project(opts.projectId)?.estimates?.find((item,index)=>opts.estimateId?item.id===opts.estimateId:index===Number(opts.estimateIndex)):null;currentDialog={kind,id,opts,savedEstimateSnapshot:storedEstimate?JSON.stringify(storedEstimate):null,recordSnapshot:opts.record?JSON.stringify(opts.record):null};const config={project:['PROJECT','Project details'],contact:['CONTACT','Contact details'],event:['SCHEDULE','Calendar event'],room:['LAYOUT','Room measurements'],email:['EMAIL NOTE','Communication log'],line:['MATERIAL','Estimate material item'],crew:['CREW SUPPLY','Crew-list item'],estimate:['ESTIMATE','Saved estimate details'],paymentSettings:['PAYMENT LINKS','Default invoice payment links'],transaction:['BOOKKEEPING','Bookkeeping record'],invoice:['INVOICE','Invoice'],payment:['PAYMENT','Payment record'],paperwork:['DOCUMENT','Document record'],growthTask:['GROWTH','Growth action'],teamTask:['TEAM TASK','Team task']}[kind];
+    const storedEstimate=opts.projectId?project(opts.projectId)?.estimates?.find((item,index)=>opts.estimateId?item.id===opts.estimateId:index===Number(opts.estimateIndex)):null;
+    currentDialog={kind,id,opts,savedEstimateSnapshot:storedEstimate?JSON.stringify(storedEstimate):null,recordSnapshot:opts.record?JSON.stringify(opts.record):null};
+    const config={project:['PROJECT','Project details'],contact:['CONTACT','Contact details'],event:['SCHEDULE','Calendar event'],room:['LAYOUT','Room measurements'],email:['EMAIL NOTE','Communication log'],line:['MATERIAL','Estimate material item'],crew:['CREW SUPPLY','Crew-list item'],estimateBuild:['ESTIMATE','Estimate builder'],estimate:['ESTIMATE','Saved estimate details'],photo:['PROJECT MEDIA','Project photo / video'],paymentSettings:['PAYMENT LINKS','Default invoice payment links'],transaction:['BOOKKEEPING','Bookkeeping record'],invoice:['INVOICE','Invoice'],payment:['PAYMENT','Payment record'],paperwork:['DOCUMENT','Document record'],growthTask:['GROWTH','Growth action'],teamTask:['TEAM TASK','Team task']}[kind];
     $('#dialogEyebrow').textContent=config[0];$('#dialogTitle').textContent=id?`Edit ${config[1].toLowerCase()}`:`Add ${config[1].toLowerCase()}`;
     let record={};if(kind==='project')record=project(id)||{};if(kind==='contact')record=contact(id)||{};if(kind==='event')record=db.events.find(e=>e.id===id)||{};
-    if(kind==='room')record=opts.record||{surfaceType:'floor',shape:'rectangle'};if(kind==='email')record=opts.record||{};if(kind==='line')record=opts.record||{unit:'sq ft',qty:1,price:0};if(kind==='crew')record=opts.record||{qty:1,unit:'each'};if(kind==='estimate')record=opts.record||{};if(kind==='paymentSettings')record=opts.record||db.invoicePaymentSettings||{};
+    if(kind==='room')record=opts.record||{surfaceType:'floor',shape:'rectangle'};if(kind==='email')record=opts.record||{};if(kind==='line')record=opts.record||{unit:'sq ft',qty:1,price:0};if(kind==='crew')record=opts.record||{qty:1,unit:'each'};if(kind==='estimate')record=opts.record||{};if(kind==='photo')record={...(opts.record||{}),stage:opts.stage||'before'};if(kind==='paymentSettings')record=opts.record||db.invoicePaymentSettings||{};
+    if(kind==='estimateBuild')record=opts.record||assistantEstimateBuildDefaults(opts.projectId||'');
     if(['transaction','invoice','payment','paperwork','growthTask','teamTask'].includes(kind))record=opts.record||{};
     if(kind==='invoice'&&opts.record)record={...opts.record,cashApp:opts.record.paymentLinks?.cashApp||'',square:opts.record.paymentLinks?.square||''};
     if(kind==='project'&&!id){record={status:'Measure scheduled',materialPayer:'',plannedDate:'',floorType:''};}
@@ -753,9 +789,73 @@
     const dlg=$('#appDialog');dlg.showModal();
     if(kind==='room'){syncRoomShapeFields();$('#field-shape').addEventListener('change',syncRoomShapeFields);$('#field-surfaceType').addEventListener('change',syncRoomShapeFields);}
     if(kind==='contact'){syncContactRoleFields();$('#field-role').addEventListener('change',syncContactRoleFields);}
+    if(kind==='estimateBuild'){
+      $('#field-projectId').addEventListener('change',assistantFillEstimateBuildProject);$('#field-type').addEventListener('change',()=>assistantSyncEstimateBuildForm(true));
+      $('#field-condition').addEventListener('change',()=>assistantSyncEstimateBuildForm(true));$('#field-surface').addEventListener('change',()=>assistantSyncEstimateBuildForm(true));
+      $('#field-materialId').addEventListener('change',()=>{const selected=material($('#field-materialId').value),inferred=categoryIdFromName(selected?.short||selected?.name||'');if($('#field-type').value==='auto'&&inferred)$('#field-type').value=inferred;assistantSyncEstimateBuildForm(true);});assistantSyncEstimateBuildForm(false);
+      if($('#field-projectId').value)assistantFillEstimateBuildProject();
+    }
   }
-  function saveDialog(ev){
+  function assistantEstimateBuildDefaults(projectId=''){
+    const p=project(projectId),main=material('lvp');return {projectId:projectId||'',projectTitle:p?.title||'',customerContactId:p?.clientId||'',room:p?.rooms?.[0]?.name||'Main room',area:Number(p?.area)>0?p.area:'',surface:'floor',stepCount:'',stairWidth:'',type:'auto',condition:'standard',materialId:main?.id||db.materials[0]?.id||'',repairMaterial:'Subfloor repair materials',unitPrice:Number(main?.price||0).toFixed(2),waste:'10',includeRemoval:false,existing:'carpet',includeTrim:false,trimFeet:0,payer:['Client','Partner'].includes(p?.materialPayer)?p.materialPayer:'',partnerName:'',label:'Flooring estimate',town:p?.town||'',address:p?.address||'',scope:p?.scope||''};
+  }
+  function assistantSyncEstimateBuildForm(resetPrice=false){
+    const typeField=$('#field-type'),conditionField=$('#field-condition'),surfaceField=$('#field-surface'),materialField=$('#field-materialId'),priceField=$('#field-unitPrice');if(!typeField||!conditionField||!surfaceField||!materialField||!priceField)return;
+    let type=typeField.value;if(type==='auto')type=['pets','moisture'].includes(conditionField.value)?'lvp':conditionField.value==='budget'?'laminate':'lvp';
+    const list=(type==='tile'?['ceramic','porcelain']:[type]).map(id=>material(id)).filter(Boolean),old=materialField.value;
+    materialField.innerHTML=list.map(item=>`<option value="${esc(item.id)}">${esc(item.product||item.name)}</option>`).join('');materialField.value=list.some(item=>item.id===old)?old:list[0]?.id||'';
+    if(surfaceField.value==='subfloor-repair')priceField.value='0.00';else if(resetPrice||!materialField.value)priceField.value=Number(material(materialField.value)?.price||0).toFixed(2);
+  }
+  function assistantFillEstimateBuildProject(){
+    const p=project($('#field-projectId')?.value||'');if(!p)return;
+    $('#field-projectTitle').value=p.title||'';$('#field-customerContactId').value=p.clientId||'';$('#field-town').value=p.town||'';$('#field-address').value=p.address||'';$('#field-scope').value=p.scope||'';
+    if(Number(p.area)>0)$('#field-area').value=p.area;if(p.rooms?.[0]?.name)$('#field-room').value=p.rooms[0].name;
+    if(['Client','Partner'].includes(p.materialPayer))$('#field-payer').value=p.materialPayer;
+    const type=categoryIdFromName(p.floorType);if(type)$('#field-type').value=type;assistantSyncEstimateBuildForm(true);
+  }
+  function assistantSaveEstimateBuild(obj){
+    const projectId=String(obj.projectId||'').trim(),title=String(obj.projectTitle||'').trim();
+    if(projectId&&!project(projectId)){toast('That project is no longer available. Reopen the assistant estimate form and choose it again.');return false;}
+    if(!projectId&&!title){toast('Enter a project or quote name before saving a new estimate.');$('#field-projectTitle')?.focus();return false;}
+    if(!(Number(obj.area)>0)){toast('Enter a measured area greater than zero.');$('#field-area')?.focus();return false;}
+    if(!['Client','Partner'].includes(obj.payer)){toast('Choose Client or Partner as the material payer before building an estimate.');$('#field-payer')?.focus();return false;}
+    if(lastEstimate&&!confirmDiscardEstimate())return false;
+    if(estimateFormDraft&&!confirm('Replace the unsaved estimate-studio form details with this assistant estimate?'))return false;
+    clearEstimateResult();estimateFormDraft=false;renderEstimateSelects();
+    const linked=project(projectId);$('#estProject').value=projectId;$('#estLayoutRoom').value='';
+    $('#quoteProjectTitle').value=title||linked?.title||'';$('#quoteContact').value=obj.customerContactId||'';
+    $('#quoteTown').value=String(obj.town||linked?.town||'');$('#quoteAddress').value=String(obj.address||linked?.address||'');$('#estScope').value=String(obj.scope||linked?.scope||'');
+    $('#estRoom').value=String(obj.room||'Work area').trim();$('#estArea').value=String(obj.area);$('#estSurface').value=obj.surface||'floor';
+    $('#estStairSteps').value=obj.stepCount||'';$('#estStairWidth').value=obj.stairWidth||'';$('#estType').value=obj.type||'auto';$('#estCondition').value=obj.condition||'standard';
+    updateEstimateSurfaceFields();renderMaterialOptions();
+    const wanted=String(obj.materialId||'');if(Array.from($('#estMaterial').options).some(option=>option.value===wanted))$('#estMaterial').value=wanted;
+    const chosen=material($('#estMaterial').value);$('#estUnitPrice').value=obj.unitPrice!==''&&obj.unitPrice!=null?String(obj.unitPrice):Number(chosen?.price||0).toFixed(2);
+    $('#estRepairMaterial').value=String(obj.repairMaterial||'Subfloor repair materials');$('#estWaste').value=String(obj.waste||'10');$('#estTearout').checked=obj.includeRemoval===true||obj.includeRemoval==='on';$('#estExisting').value=obj.existing||'carpet';
+    $('#estTrim').checked=obj.includeTrim===true||obj.includeTrim==='on';$('#estTrimFeet').value=String(obj.trimFeet||0);$('#estPayer').value=obj.payer;$('#estPartnerName').value=String(obj.partnerName||'');$('#estLabel').value=String(obj.label||'Flooring estimate');
+    const prior=lastEstimate;buildEstimate();if(!lastEstimate||lastEstimate===prior)return false;estimateFormDraft=false;saveEstimate();
+    const saved=lastEstimate&&project(lastEstimate.projectId)?.estimates?.some(item=>item.id===lastEstimate.id);if(!saved)return false;estimateFormDraft=false;return true;
+  }
+  function assistantUpdatePhotoRecord(projectId,id,name,stage,replacement=null,expectedSnapshot=''){
+    const p=project(projectId);if(!p)return {ok:false,message:'That project is no longer available.'};ensureProjectOps(p);
+    const oldStage=Object.keys(p.photos||{}).find(key=>(p.photos[key]||[]).some(item=>item.id===id));if(!oldStage)return {ok:false,message:'That photo or video is no longer available.'};
+    const item=p.photos[oldStage].find(entry=>entry.id===id);if(expectedSnapshot&&JSON.stringify(item)!==expectedSnapshot)return {ok:false,message:'This photo or video changed while the form was open. Reopen it before saving.'};
+    if(!projectPhotoStages.some(option=>option.key===stage))return {ok:false,message:'Choose a valid project stage.'};
+    const photosBefore=structuredClone(p.photos),logBefore=structuredClone(p.workLog||[]),oldId=item.id,oldWasStored=!!item.mediaStored,now=new Date().toISOString(),nextName=String(name||'').trim();
+    if(!nextName)return {ok:false,message:'Enter a display name for this photo or video.'};
+    if(oldStage!==stage){p.photos[oldStage]=p.photos[oldStage].filter(entry=>entry!==item);p.photos[stage].push(item);}
+    item.name=nextName;
+    if(replacement){item.id=replacement.id;item.type=replacement.type;item.size=Number(replacement.size)||0;item.mediaStored=true;item.addedAt=now;delete item.dataUrl;}
+    const linked=(p.workLog||[]).filter(entry=>entry.photoId===oldId);
+    linked.forEach(entry=>{entry.photoId=item.id;entry.stage=stage;entry.text=`${replacement?'Replaced':'Updated'} ${String(item.type||'').startsWith('video/')?'video':'photo'}: ${item.name}`;});
+    if(replacement&&!linked.length)p.workLog.unshift({id:uid(),stage,kind:'photo',photoId:item.id,text:`Replaced ${String(item.type||'').startsWith('video/')?'video':'photo'}: ${item.name}`,createdAt:now});
+    if(!save()){p.photos=photosBefore;p.workLog=logBefore;return {ok:false,message:'The project update could not be saved. The original media was kept.'};}
+    return {ok:true,oldMediaId:replacement&&oldWasStored?oldId:''};
+  }
+  async function saveDialog(ev){
     ev.preventDefault();if(!currentDialog)return;const {kind,id,opts}=currentDialog;if(currentDialog.conflict){toast('This record changed in another tab. Copy your edits, then reopen it.');return;}const dialogForm=$('#dialogForm'),invalid=dialogForm.querySelector('input:invalid,select:invalid,textarea:invalid');if(invalid){const panel=invalid.closest('[data-edit-panel]');if(panel)setEditDialogTab(Number(panel.dataset.editPanel));invalid.reportValidity();return;}const form=new FormData(dialogForm);const obj={};for(const f of fields[kind])if(f.name)obj[f.name]=form.get(f.name)||'';
+    if(kind==='estimateBuild'){
+      if(!assistantSaveEstimateBuild(obj))return;$('#appDialog').close();currentDialog=null;return;
+    }
     if(['transaction','invoice','payment','paperwork','growthTask','teamTask'].includes(kind)){
       if(kind==='invoice')obj.paymentLinks={cashApp:String(obj.cashApp||'').trim(),square:String(obj.square||'').trim()};
       const result=window.SotsBusinessSystems?.assistantSaveRecord(kind,obj,businessContext(),id||'',currentDialog.recordSnapshot||'');
@@ -820,6 +920,18 @@
       const before=JSON.stringify(saved);
       saved.label=String(obj.label||'').trim();saved.room=String(obj.room||'').trim();saved.scope=String(obj.scope||'').trim();saved.town=String(obj.town||'').trim();saved.address=String(obj.address||'').trim();
       if(JSON.stringify(saved)!==before)saved.approvalStatus='Pending';
+    }else if(kind==='photo'){
+      const file=form.get('replacement');let replacement=null,newId='';
+      if(file&&file.size){
+        try{
+          let prepared;if(file.type.startsWith('image/'))prepared=await compressProjectPhoto(file);else if(file.type.startsWith('video/'))prepared={blob:file,type:file.type};else{toast('Choose an image or video file.');return;}
+          newId=uid();await putProjectMedia(newId,prepared.blob);replacement={id:newId,type:prepared.type,size:Number(prepared.blob.size)||0};
+        }catch(error){toast(`Replacement was not stored: ${error.message||'check the file and available phone storage.'}`);return;}
+      }
+      const updated=assistantUpdatePhotoRecord(opts.projectId,id,String(obj.name||''),String(obj.stage||''),replacement,currentDialog.recordSnapshot||'');
+      if(!updated.ok){if(newId)deleteProjectMedia(newId).catch(()=>{});toast(updated.message);return;}
+      if(updated.oldMediaId)deleteProjectMedia(updated.oldMediaId).catch(()=>{});
+      $('#appDialog').close();currentDialog=null;renderAll();if($('#photosDialog').open&&activePhotoProjectId===opts.projectId)renderPhotoDialog();toast(replacement?'Photo or video replaced and updated.':'Photo or video details updated.');return;
     }else if(kind==='paymentSettings'){
       const cashRaw=String(obj.cashApp||'').trim(),squareRaw=String(obj.square||'').trim(),cashApp=window.SotsBusinessSystems?.normalizeCashAppLink(cashRaw),square=window.SotsBusinessSystems?.normalizeSquareLink(squareRaw);
       if(cashRaw&&cashApp===null){toast('Enter a Cash App $Cashtag or a valid cash.app link.');return;}
@@ -946,7 +1058,7 @@
   function assistantEscapeRegex(value){return String(value).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
   function assistantParseAssignments(question,schema){
     const source=String(question||''),values={};
-    for(const field of schema||[]){if(!field?.name)continue;const aliases=[field.name,String(field.label||'').replace(/\s*\([^)]*\)/g,'').trim()].filter(Boolean);let found=null;
+    for(const field of schema||[]){if(!field?.name)continue;const aliases=[field.name,String(field.label||'').replace(/\s*\([^)]*\)/g,'').trim(),...(field.aliases||[])].filter(Boolean);let found=null;
       for(const alias of [...new Set(aliases)].sort((a,b)=>b.length-a.length)){const key=assistantEscapeRegex(alias);
         const pair=source.match(new RegExp(`(?:^|[\\s;,])${key}\\s*[:=]\\s*(?:"([^"]*)"|'([^']*)'|([^;,]+?)(?=\\s+[A-Za-z][A-Za-z0-9 _/-]*\\s*[:=]|[,;]|$))`,'i'));
         const phrase=source.match(new RegExp(`\\b(?:set|change|update|make)\\s+(?:the\\s+)?${key}\\s+(?:to|as)\\s+(?:"([^"]*)"|'([^']*)'|(.+?))(?=\\s+and\\s+(?:set|change|update|make)\\b|[,;]|$)`,'i'));
@@ -958,9 +1070,11 @@
   }
   function assistantApplyValuesToForm(form,schema,question){
     if(!form)return [];
-    const values=assistantParseAssignments(question,schema),applied=[],orderedSchema=[...(schema||[])].sort((a,b)=>Number(['role','surfaceType'].includes(b?.name))-Number(['role','surfaceType'].includes(a?.name)));
+    const values=assistantParseAssignments(question,schema),applied=[],order={projectId:0,role:0,surfaceType:0,surface:1,type:1,condition:2,materialId:3,payer:4},orderedSchema=[...(schema||[])].sort((a,b)=>(order[a?.name]??10)-(order[b?.name]??10));
     for(const field of orderedSchema){if(!field?.name||!Object.prototype.hasOwnProperty.call(values,field.name))continue;const control=Array.from(form.elements).find(item=>item.name===field.name);if(!control)continue;const value=values[field.name];
-      if(control.tagName==='SELECT'){const option=Array.from(control.options).find(item=>item.value.toLowerCase()===value.toLowerCase()||item.textContent.trim().toLowerCase()===value.toLowerCase());if(!option)continue;control.value=option.value;}
+      if(control.type==='file')continue;
+      if(control.type==='checkbox'){control.checked=/^(?:true|yes|on|include|included)$/i.test(value);}
+      else if(control.tagName==='SELECT'){const options=Array.from(control.options),exact=options.find(item=>item.value.toLowerCase()===value.toLowerCase()||item.textContent.trim().toLowerCase()===value.toLowerCase()),matches=options.filter(item=>assistantNormalize(item.textContent).startsWith(assistantNormalize(value)));const option=exact|| (matches.length===1?matches[0]:null);if(!option)continue;control.value=option.value;}
       else control.value=value;
       control.dispatchEvent(new Event('input',{bubbles:true}));control.dispatchEvent(new Event('change',{bubbles:true}));applied.push(field.label||field.name);
     }
@@ -998,7 +1112,7 @@
     }
     if(intent.entity==='photo'){
       if(!projectTarget)return assistantChoices({operation:'createPhotoForProject',entity:'project'},question,assistantTargetRecords('project'),'Which project should hold the photo or issue evidence?');
-      openProjectPhotos(projectTarget.id);return {text:`The photo log for “${projectTarget.record.title}” is open. Choose the photo stage and select the files; photos stay in this browser profile.`};
+      openProjectPhotos(projectTarget.id);const stage=projectPhotoStages.find(item=>assistantContainsPhrase(question,item.key)||assistantContainsPhrase(question,item.label));if(stage)$('#photoStageSelect').value=stage.key;return {text:`The photo log for “${projectTarget.record.title}” is open. Choose the stage and select the photo or video file; it stays in this browser profile.`};
     }
     if(intent.entity==='email'){openDialog('email');const applied=assistantApplyDialogValues('email',question);return {text:`The communication-note form is open. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and save the note; this does not send a message.`};}
     if(intent.entity==='materialLine'){
@@ -1015,7 +1129,11 @@
     if(intent.entity==='crewSupply'&&projectTarget){openDialog('crew','',{projectId:projectTarget.id});const applied=assistantApplyDialogValues('crew',question);return {text:`The crew-supply form for “${projectTarget.record.title}” is open. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and save the item.`};}
     if(intent.entity==='crewSupply'&&db.projects.length)return assistantChoices({operation:'createCrewForProject',entity:'project'},question,assistantTargetRecords('project'),'Choose the project that should hold this crew supply.');
     if(intent.entity==='paymentSettings'){openDialog('paymentSettings','settings',{record:db.invoicePaymentSettings||{}});const applied=assistantApplyDialogValues('paymentSettings',question);return {text:`The default invoice payment links form is open in the assistant. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review the links and tap Save; Cash App and Square domains are validated before saving.`};}
-    if(intent.entity==='estimate')return {text:'A new estimate requires its project, measurements, material payer, and product choices. I’m keeping you on this page; tell me the project name and the details you want to enter, or use the Estimates page to build the pricing calculation.'};
+    if(intent.entity==='estimate'){
+      const defaults=assistantEstimateBuildDefaults(projectTarget?.id||'');openDialog('estimateBuild','',{record:defaults});
+      const applied=assistantApplyDialogValues('estimateBuild',question),needsProject=!defaults.projectId&&!assistantParseAssignments(question,fields.estimateBuild).projectId;
+      return {text:`The estimate builder is open here; you stay on the current page. ${applied.length?`I filled: ${applied.join(', ')}. `:''}${needsProject?'Choose a project or enter a project / quote name. ':''}Confirm the measured area and choose who pays for materials, then review the product and tap Save.`};
+    }
     return assistantOpenBusinessForm(intent.entity,question,projectTarget?.id||'');
   }
   function assistantDeleteTarget(intent,target){
@@ -1064,7 +1182,6 @@
       if(!forcedTarget)return {text:'That estimate is no longer available.'};
       if(assistantActiveEstimateIsDirtyFor(forcedTarget.parentId,forcedTarget.record))return {text:'I left the saved estimate unchanged because its active draft has unsaved changes. Save or discard that draft before adding a saved line.'};openDialog('line','',{projectId:forcedTarget.parentId,estimateId:forcedTarget.id,estimateIndex:forcedTarget.index});const applied=assistantApplyDialogValues('line',question);return {text:`The material-line form for “${forcedTarget.label}” under “${forcedTarget.context}” is open. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and save; the line updates that saved estimate.`};
     }
-    if(intent.operation==='edit'&&intent.entity==='photo')return {text:'Photos can be removed and replaced, but the app has no photo-editing control. Tell me “delete photo [file name] for [project]” to remove it through the assistant.'};
     if(intent.operation==='delete'&&intent.entity==='room'&&/\b(?:all|every)\s+layouts?\b/i.test(question)){
       const resolution=forcedTarget?{target:forcedTarget,matches:[forcedTarget],candidates:assistantTargetRecords('project')}:assistantResolveTarget('project',question);
       if(!resolution.target){const available=resolution.matches.length?resolution.matches:resolution.candidates;if(!available.length)return {text:'There is no saved project with layouts to clear.'};return assistantChoices({operation:'deleteAllLayouts',entity:'project'},question,available,'Choose the project whose layouts should be removed.');}
@@ -1082,6 +1199,11 @@
       return assistantChoices({...intent,entity},question,available,`I need the exact ${entity} record before I can ${intent.operation} it.`);
     }
     const target=resolution.target;
+    if(intent.operation==='edit'&&entity==='photo'){
+      openDialog('photo',target.id,{projectId:target.parentId,stage:target.stage,record:target.record});
+      const applied=assistantApplyDialogValues('photo',question);
+      return {text:`The photo / video edit form for “${target.label}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Change its display name or project stage, or choose a replacement file; saving keeps the media on this project.`};
+    }
     if(intent.operation==='delete'){
       const deleted=assistantDeleteTarget({...intent,entity},target);
       return {text:deleted?`Deleted “${target.label}”.`:'No change was made; the confirmation was canceled or the record changed before it could be saved.'};
@@ -1283,6 +1405,7 @@
     const enlarge=ev.target.closest('[data-enlarge-media]');if(enlarge){openMediaViewer(enlarge);return;}
     const scheduleProject=ev.target.closest('[data-project-schedule]');if(scheduleProject){openDialog('event','',{projectId:scheduleProject.dataset.projectSchedule});return;}
     const addPhoto=ev.target.closest('[data-add-photo-stage]');if(addPhoto){$('#photoStageSelect').value=addPhoto.dataset.addPhotoStage;activeWarrantyPhotoId='';$('#projectPhotoInput').click();return;}
+    const editPhoto=ev.target.closest('[data-edit-photo]');if(editPhoto){openProjectPhotoEditor(editPhoto.dataset.editPhoto,editPhoto.dataset.photoStage);return;}
     const removePhoto=ev.target.closest('[data-remove-photo]');if(removePhoto){removeProjectPhoto(removePhoto.dataset.photoStage,removePhoto.dataset.removePhoto);return;}
     const rm=ev.target.closest('[data-remove-line]');if(rm&&lastEstimate){lastEstimate.items.splice(Number(rm.dataset.removeLine),1);refreshEstimateTotals();renderEstimateResult();return;}
     if(ev.target.id==='copyShoppingList'){copyShoppingList();return;}

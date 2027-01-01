@@ -12,7 +12,7 @@ A separately built Android WebView APK is a different package. Updating the host
 
 This build saves its working workspace in the phone’s browser storage for the hosted app. There is no Google Drive sync or other cloud backup in this build. Data belongs to that browser profile on that device; clearing browser data or switching devices can remove access to it. Use **Backup / export** regularly and keep the downloaded JSON backup somewhere safe. The export includes workspace records and locally stored project photos; the imported backup replaces the current browser workspace.
 
-Photos are compressed and stored in the same browser-local workspace. Business paperwork records store document names, dates, and notes only; original document files are not uploaded or included as attachments by this build.
+Photos are compressed and stored in the same browser-local workspace. The project photo log has Before, During, and After albums plus an Issue / error report stage. For a job issue, add a note in Progress & timeline, choose Issue / error report, and attach supporting photos or videos; reports are not sent automatically. Business paperwork records store document names, dates, and notes only; original document files are not uploaded or included as attachments by this build.
 
 ## Email
 

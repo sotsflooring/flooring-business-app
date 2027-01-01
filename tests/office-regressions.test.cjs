@@ -49,7 +49,7 @@ test('linked project context is shown in partners and linked schedule events wit
 });
 
 test('local-only app scripts and static assets are cache-busted', () => {
-  assert.match(html, /app\.js\?v=company-os-20261231-v8/);
+  assert.match(html, /app\.js\?v=company-os-20270101-photos-issues/);
   assert.match(html, /styles\.css\?v=company-os-20261231-v3/);
   assert.match(html, /ui-overhaul\.css\?v=sots-contractor-20261231-v2/);
   assert.match(html, /business-migrations\.js\?v=sots-local-migrations-20261231-v2/);
@@ -57,7 +57,7 @@ test('local-only app scripts and static assets are cache-busted', () => {
   assert.match(html, /business-systems\.js\?v=company-os-20261231-v4/);
   assert.match(html, /company-assistant\.js\?v=company-os-20261231-v3/);
   assert.match(html, /job-message\.js\?v=office-job-message-20261230-v3/);
-  assert.match(serviceWorker, /sots-flooring-company-os-v10/);
+  assert.match(serviceWorker, /sots-flooring-company-os-v11/);
   assert.doesNotMatch(html, /drive-sync\.js|gmail-integration\.js|drive-config\.js/);
 });
 
@@ -187,9 +187,9 @@ test('warranty callback records and issue photos are attached to existing projec
   assert.doesNotMatch(app, /driveFileId|syncProjectAttachments|organizeSnapshots/);
 });
 
-test('project media supports before/after albums, mixed multi-file photo/video intake, and phone-local persistence', () => {
+test('project media supports before/during/after and issue-report albums, multi-file photo/video intake, and phone-local persistence', () => {
   assert.match(html, /Select multiple photos and videos for each stage/);
-  assert.match(app, /const albumKeys=\['before','after'\]/);
+  assert.match(app, /const albumKeys=\['before','during','issue-report','after'\]/);
   assert.match(app, /data-add-photo-stage/);
   assert.match(app, /accept="image\/\*,video\/\*" multiple hidden/);
   assert.match(app, /IndexedDB|indexedDB\.open\(PROJECT_MEDIA_DB/);
@@ -202,6 +202,15 @@ test('project media supports before/after albums, mixed multi-file photo/video i
   assert.match(app, /for\(const file of list\)/);
   assert.match(app, /latest\.photos\[stage\]\.push\(item\)/);
   assert.match(app, /data-media-id/);
+});
+
+test('during and issue-report stages use the existing timeline, attachment, and local media flow', () => {
+  assert.match(app, /\{key:'during',label:'During work'\}/);
+  assert.match(app, /\{key:'issue-report',label:'Issue \/ error report'\}/);
+  assert.match(app, /const albumKeys=\['before','during','issue-report','after'\]/);
+  assert.match(app, /stage:\$\('#photoStageSelect'\)\.value\|\|'measure',kind:'note'/);
+  assert.match(app, /Reports are not sent automatically/);
+  assert.match(html, /including during work and issue \/ error reports/);
 });
 
 test('photo/video backups include stored media and restore it into IndexedDB', () => {
@@ -251,7 +260,7 @@ test('edit and photo dialogs use accessible tabs, preserve inactive values, vali
   assert.match(app, /new FormData\(dialogForm\)/, 'All non-disabled controls remain in the single form and its FormData');
   assert.match(app, /querySelector\('input:invalid,select:invalid,textarea:invalid'\)/);
   assert.match(app, /invalid\.reportValidity\(\)/);
-  assert.match(app, /tabLabels=\{albums:'Before & after',progress:'Progress & timeline',closeout:'Closeout'\}/);
+  assert.match(app, /tabLabels=\{albums:'Photos & issues',progress:'Progress & timeline',closeout:'Closeout'\}/);
   assert.match(app, /function setPhotoDialogTab\(key\)/);
   assert.match(ui, /height:100dvh;min-height:100dvh;max-width:none;max-height:100dvh/);
   assert.match(ui, /\.photo-dialog-panel\{flex:1;min-height:0;overflow:auto/);

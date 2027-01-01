@@ -32,7 +32,7 @@
       navigator.serviceWorker.register('service-worker.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => {});
     }
   </script>
-  <link rel="stylesheet" href="styles.css?v=company-os-20261231-v3">
+  <link rel="stylesheet" href="styles.css?v=company-os-20270101-v4">
   <link rel="stylesheet" href="ui-overhaul.css?v=sots-contractor-20261231-v2">
 </head>
 <body class="pin-locked">
@@ -185,8 +185,14 @@
           </section>
 
           <section class="office-panel" role="tabpanel" data-office-panel="payments" aria-label="Getting paid">
-            <div class="office-panel-heading"><p class="eyebrow">INVOICES · DEPOSITS · RECEIPTS</p><h2>Getting paid</h2><p>Create printable invoices and log payments against existing projects. Payment entries update the project’s cumulative amount received and its Overview balance.</p></div>
+            <div class="office-panel-heading"><p class="eyebrow">INVOICES · DEPOSITS · RECEIPTS</p><h2>Getting paid</h2><p>Create invoices with Cash App or Square payment links, prepare customer email drafts, and log payments against existing projects. Payment entries update the project’s cumulative amount received and its Overview balance.</p></div>
             <div id="paymentSummary" class="business-summary-grid"></div>
+            <form id="invoicePaymentLinkSettingsForm" class="card business-form invoice-payment-settings" aria-labelledby="invoicePaymentLinksTitle">
+              <div class="card-head"><div><p class="eyebrow">CUSTOMER PAYMENT LINKS</p><h2 id="invoicePaymentLinksTitle">Save payment methods</h2></div></div>
+              <p class="fine-print">Save your links once, then choose which ones appear on each invoice and its email draft. Customers pay on Cash App or Square; this workspace does not collect payments.</p>
+              <div class="form-row"><label>Cash App $Cashtag or link<input name="cashApp" type="text" maxlength="180" placeholder="$YourCashtag or https://cash.app/$…" autocomplete="url"></label><label>Square payment link<input name="square" type="url" maxlength="500" placeholder="https://square.link/u/…" autocomplete="url"></label></div>
+              <button class="btn btn-outline btn-small" type="submit">Save payment links</button>
+            </form>
             <div class="business-two-col">
               <form id="invoiceForm" class="card business-form"><div class="card-head"><div><p class="eyebrow">CUSTOMER BILLING</p><h2>Create an invoice</h2></div></div>
                 <label>Project<select id="invoiceProject" name="projectId" required></select></label>
@@ -194,6 +200,7 @@
                 <div class="form-row"><label>Amount due ($)<input name="amount" type="number" min="0.01" step="0.01" required></label><label>Due date<input name="dueDate" type="date"></label></div>
                 <label>Description / scope<input name="description" maxlength="240" placeholder="Approved flooring work" required></label>
                 <label>Terms / notes<textarea name="notes" rows="2" placeholder="Payment instructions or agreed terms"></textarea></label>
+                <fieldset class="invoice-payment-picker"><legend>Payment links on this invoice</legend><div class="invoice-payment-options"><label><input id="invoiceUseCashApp" name="useCashApp" type="checkbox"> Include Cash App</label><label><input id="invoiceUseSquare" name="useSquare" type="checkbox"> Include Square</label></div><p id="invoicePaymentOptionsHelp" class="fine-print">Save your payment links above first.</p></fieldset>
                 <button class="btn btn-gold full-btn" type="submit">Save invoice</button>
               </form>
               <form id="paymentForm" class="card business-form"><div class="card-head"><div><p class="eyebrow">MANUAL PAYMENT LOG</p><h2>Record a payment</h2></div></div>
@@ -206,7 +213,7 @@
               </form>
             </div>
             <div class="business-two-col business-lower-grid"><section class="card"><div class="card-head"><div><p class="eyebrow">OPEN & PAID</p><h2>Invoices</h2></div></div><div id="invoiceList" class="business-record-list"></div></section><section class="card"><div class="card-head"><div><p class="eyebrow">RECEIPTS ON FILE</p><h2>Payment history</h2></div></div><div id="paymentList" class="business-record-list"></div></section></div>
-            <p class="business-disclaimer">This is a manual invoice and payment register. It does not charge cards, send invoices, or contact customers automatically.</p>
+            <p class="business-disclaimer">Invoices can be printed and email drafts can be prepared for your review. Cash App and Square handle payments on their own pages; record completed payments here manually. Nothing is sent automatically.</p>
           </section>
 
           <section class="office-panel" role="tabpanel" data-office-panel="paperwork" aria-label="Business paperwork">
@@ -270,7 +277,7 @@
   <script src="pricing-data.js?v=company-os-20261231-v2"></script>
   <script src="job-message.js?v=office-job-message-20261230-v3"></script>
   <script src="business-migrations.js?v=sots-local-migrations-20261231-v2"></script>
-  <script src="business-systems.js?v=company-os-20261231-v4"></script>
+  <script src="business-systems.js?v=company-os-20270101-v5"></script>
   <script src="company-assistant.js?v=company-os-20261231-v3"></script>
   <script src="app.js?v=company-os-20270101-photos-issues"></script>
 </body>

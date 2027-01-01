@@ -37,6 +37,42 @@
     if (paid > 0) return { label: 'Partially paid', paid, remaining: Math.max(0, total - paid) };
     return { label: 'Open', paid: 0, remaining: total };
   }
+  function normalizeCashAppLink(value) {
+    const raw = String(value ?? '').trim();
+    if (!raw) return '';
+    let candidate = raw;
+    if (/^\$?[A-Za-z0-9_]{1,20}$/.test(raw)) candidate = `https://cash.app/$${raw.replace(/^\$/, '')}`;
+    else if (/^(?:www\.)?cash\.app\//i.test(raw)) candidate = `https://${raw}`;
+    try {
+      const url = new URL(candidate);
+      const cashtag = url.pathname.replace(/^\/\$?/, '').replace(/\/$/, '');
+      if (!['http:', 'https:'].includes(url.protocol) || url.hostname.toLowerCase() !== 'cash.app' || url.username || url.password || !/^[A-Za-z0-9_]{1,20}$/.test(cashtag)) return null;
+      return `https://cash.app/$${cashtag}`;
+    } catch { return null; }
+  }
+  function normalizeSquareLink(value) {
+    const raw = String(value ?? '').trim();
+    if (!raw) return '';
+    const candidate = /^https?:\/\//i.test(raw) ? raw : `https://${raw.replace(/^\/+/, '')}`;
+    try {
+      const url = new URL(candidate), host = url.hostname.toLowerCase();
+      const squareHost = host === 'square.link' || host === 'squareup.com' || host.endsWith('.squareup.com') || host === 'square.site' || host.endsWith('.square.site');
+      if (url.protocol !== 'https:' || !squareHost || url.username || url.password || url.pathname === '/') return null;
+      return `${url.origin}${url.pathname}${url.search}`;
+    } catch { return null; }
+  }
+  function paymentSettingsFor(db) {
+    const source = db?.invoicePaymentSettings && typeof db.invoicePaymentSettings === 'object' ? db.invoicePaymentSettings : {};
+    return { cashApp: normalizeCashAppLink(source.cashApp) || '', square: normalizeSquareLink(source.square) || '' };
+  }
+  function selectInvoicePaymentLinks(settings, choices = {}) {
+    const cashApp = normalizeCashAppLink(settings?.cashApp), square = normalizeSquareLink(settings?.square);
+    return { cashApp: choices.cashApp === true && cashApp ? cashApp : '', square: choices.square === true && square ? square : '' };
+  }
+  function invoicePaymentLinks(invoice, db) {
+    const saved = invoice && Object.prototype.hasOwnProperty.call(invoice, 'paymentLinks') ? invoice.paymentLinks : paymentSettingsFor(db);
+    return selectInvoicePaymentLinks(saved, { cashApp: true, square: true });
+  }
   function calculateProjectBalance(project) {
     const total = amountOrNull(project?.contractAmount), paid = amountOrNull(project?.amountPaid);
     return total === null || paid === null ? null : Math.max(0, total - paid);
@@ -116,6 +152,7 @@
   }
 
   function renderPayments(db, ctx) {
+    renderInvoicePaymentSettings(db);
     setOptions($('#invoiceProject'), projectOptions(db), $('#invoiceProject')?.value, 'Choose a project');
     setOptions($('#paymentProject'), projectOptions(db), $('#paymentProject')?.value, 'Choose a project');
     updatePaymentInvoiceOptions(db, $('#paymentProject')?.value || '');
@@ -128,7 +165,8 @@
     const invoices = rows(db, 'invoices').slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     $('#invoiceList').innerHTML = invoices.length ? invoices.map(invoice => {
       const status = calculateInvoiceStatus(invoice, rows(db, 'payments'));
-      return `<article class="business-record-row"><div class="business-record-main"><div class="business-record-top"><b>${esc(invoice.number || 'Invoice')} · ${esc(invoice.description || 'Project invoice')}</b><span class="tag ${status.label === 'Paid' ? 'tag-green' : 'tag-gold'}">${esc(status.label)}</span></div><small><button type="button" class="inline-project-link" data-edit-project="${esc(invoice.projectId)}">${esc(projectLabel(db, invoice.projectId))}</button> · Issued ${esc(dateLabel(invoice.date, ctx))} · Due ${esc(dateLabel(invoice.dueDate, ctx))}</small><small>Invoice ${ctx.money(invoice.amount)} · Paid ${ctx.money(status.paid)} · Remaining ${status.remaining === null ? '—' : ctx.money(status.remaining)}${invoice.notes ? ` · ${esc(invoice.notes)}` : ''}</small></div><button type="button" class="mini-btn" data-print-invoice="${esc(invoice.id)}">Print</button></article>`;
+      const links = invoicePaymentLinks(invoice, db), methods = [['Cash App', links.cashApp], ['Square', links.square]].filter(([, url]) => url).map(([name]) => name).join(' · ');
+      return `<article class="business-record-row"><div class="business-record-main"><div class="business-record-top"><b>${esc(invoice.number || 'Invoice')} · ${esc(invoice.description || 'Project invoice')}</b><span class="tag ${status.label === 'Paid' ? 'tag-green' : 'tag-gold'}">${esc(status.label)}</span></div><small><button type="button" class="inline-project-link" data-edit-project="${esc(invoice.projectId)}">${esc(projectLabel(db, invoice.projectId))}</button> · Issued ${esc(dateLabel(invoice.date, ctx))} · Due ${esc(dateLabel(invoice.dueDate, ctx))}</small><small>Invoice ${ctx.money(invoice.amount)} · Paid ${ctx.money(status.paid)} · Remaining ${status.remaining === null ? '—' : ctx.money(status.remaining)}${invoice.notes ? ` · ${esc(invoice.notes)}` : ''}</small>${methods ? `<small>Payment links · ${esc(methods)}</small>` : ''}</div><div class="paperwork-actions"><button type="button" class="mini-btn" data-print-invoice="${esc(invoice.id)}">Print</button><button type="button" class="mini-btn" data-email-invoice="${esc(invoice.id)}">Prepare email</button></div></article>`;
     }).join('') : '<div class="empty-inline">No invoices yet. Choose a project and enter an amount to create a printable invoice.</div>';
     const payments = rows(db, 'payments').slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     $('#paymentList').innerHTML = payments.length ? payments.map(payment => {
@@ -145,6 +183,18 @@
     setOptions($('#paymentInvoice'), invoices, $('#paymentInvoice')?.value, 'No invoice linked');
   }
   function ctxMoneyFallback(value) { return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(Number(value) || 0); }
+  function renderInvoicePaymentSettings(db) {
+    const form = $('#invoicePaymentLinkSettingsForm');
+    if (!form) return;
+    const settings = paymentSettingsFor(db);
+    form.elements.namedItem('cashApp').value = settings.cashApp;
+    form.elements.namedItem('square').value = settings.square;
+    const cashAppChoice = $('#invoiceUseCashApp'), squareChoice = $('#invoiceUseSquare');
+    if (cashAppChoice) { cashAppChoice.disabled = !settings.cashApp; cashAppChoice.checked = Boolean(settings.cashApp); }
+    if (squareChoice) { squareChoice.disabled = !settings.square; squareChoice.checked = Boolean(settings.square); }
+    const help = $('#invoicePaymentOptionsHelp');
+    if (help) help.textContent = settings.cashApp || settings.square ? 'Selected links are saved with this invoice and included in its printout and email draft.' : 'Save a Cash App or Square link above to make it available here.';
+  }
 
   const docKinds = { agreement: 'Customer agreement', subcontractor: 'Subcontractor form', insurance: 'Insurance / certificate', permit: 'Permit / inspection', receipt: 'Receipt', warranty: 'Warranty document', tax: 'Tax / bookkeeping record', other: 'Other business document' };
   function renderPaperwork(db, ctx) {
@@ -265,6 +315,16 @@
     if (!ctx.save()) return;
     form.reset(); form.elements.date.value = ctx.todayISO(); updateCategories('expense'); ctx.renderAll(); ctx.toast('Bookkeeping record saved.');
   }
+  function recordInvoicePaymentLinks(event, ctx) {
+    event.preventDefault();
+    const form = event.target, data = new FormData(form), cashRaw = String(data.get('cashApp') || '').trim(), squareRaw = String(data.get('square') || '').trim();
+    const cashApp = normalizeCashAppLink(cashRaw), square = normalizeSquareLink(squareRaw);
+    if (cashRaw && cashApp === null) { ctx.toast('Enter a Cash App $Cashtag or a valid cash.app link.'); return; }
+    if (squareRaw && square === null) { ctx.toast('Enter a secure Square link from square.link, square.site, or squareup.com.'); return; }
+    ctx.db.invoicePaymentSettings = { cashApp: cashApp || '', square: square || '' };
+    if (!ctx.save()) return;
+    ctx.renderAll(); ctx.toast('Default invoice payment links saved.');
+  }
   function recordInvoice(event, ctx) {
     event.preventDefault();
     const form = event.target, data = new FormData(form), projectId = String(data.get('projectId') || ''), project = projectFor(ctx.db, projectId), amount = Number(data.get('amount')), date = String(data.get('date') || ''), dueDate = String(data.get('dueDate') || ''), description = String(data.get('description') || '').trim();
@@ -272,9 +332,10 @@
     let number = String(data.get('number') || '').trim();
     if (!number) { const sequence = rows(ctx.db, 'invoices').length + 1; number = `SOTS-${date.replaceAll('-', '')}-${String(sequence).padStart(3, '0')}`; }
     if (rows(ctx.db, 'invoices').some(item => String(item.number || '').toLowerCase() === number.toLowerCase())) { ctx.toast('That invoice number is already in use. Choose another number.'); return; }
-    ctx.db.invoices.unshift({ id: ctx.uid(), projectId, number, date, dueDate, amount, description, notes: String(data.get('notes') || '').trim(), createdAt: new Date().toISOString() });
+    const paymentLinks = selectInvoicePaymentLinks(paymentSettingsFor(ctx.db), { cashApp: data.get('useCashApp') === 'on', square: data.get('useSquare') === 'on' });
+    ctx.db.invoices.unshift({ id: ctx.uid(), projectId, number, date, dueDate, amount, description, notes: String(data.get('notes') || '').trim(), paymentLinks, createdAt: new Date().toISOString() });
     if (!ctx.save()) return;
-    form.reset(); form.elements.date.value = ctx.todayISO(); ctx.renderAll(); ctx.toast('Invoice saved. Print or share it yourself when ready.');
+    form.reset(); form.elements.date.value = ctx.todayISO(); ctx.renderAll(); ctx.toast('Invoice saved. Print it or prepare an email draft when ready.');
   }
   function recordPayment(event, ctx) {
     event.preventDefault();
@@ -332,8 +393,24 @@
     if (!invoice || !project) { ctx.toast('That invoice or linked project is no longer available.'); return; }
     const customer = contactFor(db, project.clientId)?.name || project.clientName || 'Customer not recorded';
     const status = calculateInvoiceStatus(invoice, rows(db, 'payments'));
-    $('#invoicePrintContent').innerHTML = `<article class="invoice-print-sheet"><header><p class="eyebrow">SWORDS OF THE SPIRIT FLOORING</p><h1>Invoice</h1><b>${esc(invoice.number || 'Invoice')}</b></header><div class="invoice-print-grid"><div><small>Bill to</small><b>${esc(customer)}</b><span>${esc(project.address || '')}</span><span>${esc(project.town || '')}</span></div><div><small>Project</small><b>${esc(project.title || 'Flooring project')}</b><span>Invoice date · ${esc(dateLabel(invoice.date, ctx))}</span><span>Due date · ${esc(dateLabel(invoice.dueDate, ctx))}</span></div></div><table><thead><tr><th>Description</th><th>Amount</th></tr></thead><tbody><tr><td>${esc(invoice.description || 'Approved flooring work')}${invoice.notes ? `<br><small>${esc(invoice.notes)}</small>` : ''}</td><td>${ctx.money(invoice.amount)}</td></tr></tbody></table><div class="invoice-print-total"><span>Invoice total</span><b>${ctx.money(invoice.amount)}</b></div><div class="invoice-print-total"><span>Recorded payments</span><b>${ctx.money(status.paid)}</b></div><div class="invoice-print-total"><span>Remaining on this invoice</span><b>${status.remaining === null ? 'Not recorded' : ctx.money(status.remaining)}</b></div><p class="invoice-print-note">Please contact Swords of the Spirit Flooring with questions about this invoice. Payment records are updated manually in the office workspace.</p></article>`;
+    const links = invoicePaymentLinks(invoice, db), methods = [['Cash App', links.cashApp], ['Square', links.square]].filter(([, url]) => url);
+    const paymentMarkup = methods.length ? `<section class="invoice-payment-print"><h2>Pay this invoice</h2><p>Choose a payment option:</p><div>${methods.map(([name, url]) => `<p><b>${esc(name)}</b><br><a href="${esc(url)}">${esc(url)}</a></p>`).join('')}</div></section>` : '';
+    $('#invoicePrintContent').innerHTML = `<article class="invoice-print-sheet"><header><p class="eyebrow">SWORDS OF THE SPIRIT FLOORING</p><h1>Invoice</h1><b>${esc(invoice.number || 'Invoice')}</b></header><div class="invoice-print-grid"><div><small>Bill to</small><b>${esc(customer)}</b><span>${esc(project.address || '')}</span><span>${esc(project.town || '')}</span></div><div><small>Project</small><b>${esc(project.title || 'Flooring project')}</b><span>Invoice date · ${esc(dateLabel(invoice.date, ctx))}</span><span>Due date · ${esc(dateLabel(invoice.dueDate, ctx))}</span></div></div><table><thead><tr><th>Description</th><th>Amount</th></tr></thead><tbody><tr><td>${esc(invoice.description || 'Approved flooring work')}${invoice.notes ? `<br><small>${esc(invoice.notes)}</small>` : ''}</td><td>${ctx.money(invoice.amount)}</td></tr></tbody></table><div class="invoice-print-total"><span>Invoice total</span><b>${ctx.money(invoice.amount)}</b></div><div class="invoice-print-total"><span>Recorded payments</span><b>${ctx.money(status.paid)}</b></div><div class="invoice-print-total"><span>Remaining on this invoice</span><b>${status.remaining === null ? 'Not recorded' : ctx.money(status.remaining)}</b></div>${paymentMarkup}<p class="invoice-print-note">Payments are handled by Cash App or Square. Record completed payments manually in the office workspace.</p></article>`;
     document.body.classList.add('print-invoice'); window.print(); setTimeout(() => document.body.classList.remove('print-invoice'), 500);
+  }
+  function prepareInvoiceEmailDraft(invoiceId, db, ctx) {
+    const invoice = rows(db, 'invoices').find(item => item.id === invoiceId), project = invoice && projectFor(db, invoice.projectId);
+    if (!invoice || !project) { ctx.toast('That invoice or linked project is no longer available.'); return; }
+    const client = contactFor(db, project.clientId), firstName = client?.name?.trim().split(/\s+/)[0] || 'there';
+    const status = calculateInvoiceStatus(invoice, rows(db, 'payments')), links = invoicePaymentLinks(invoice, db);
+    const paymentLines = [['Cash App', links.cashApp], ['Square', links.square]].filter(([, url]) => url).map(([name, url]) => `${name}: ${url}`);
+    const remaining = status.remaining === null ? 'Not recorded' : ctx.money(status.remaining);
+    const body = [`Hi ${firstName},`, '', `Here is invoice ${invoice.number || 'Invoice'} for ${project.title || 'your flooring project'}.`, '', `Description: ${invoice.description || 'Approved flooring work'}`, `Invoice total: ${ctx.money(invoice.amount)}`, `Remaining due: ${remaining}`, ...(invoice.dueDate ? [`Due date: ${dateLabel(invoice.dueDate, ctx)}`] : []), '', ...(paymentLines.length ? ['Choose a payment link:', ...paymentLines] : ['Please reply to arrange a payment method.']), '', 'If you have any questions, reply to this email.', '', 'Thanks,', 'Swords of the Spirit Flooring', '(810) 525-6790', 'https://sotsflooring.github.io/'].join('\n');
+    ctx.switchView('mail');
+    const select = $('#mailContact'); if (select) select.value = client?.id || '';
+    $('#mailTemplate').value = 'custom'; $('#mailSubject').value = `Invoice ${invoice.number || ''} · ${project.title || 'Flooring project'}`.trim(); $('#mailBody').value = body;
+    $('#mailSubject').focus();
+    ctx.toast(client?.email ? 'Invoice email draft prepared with the selected payment links. Review it before sending.' : 'Invoice email draft prepared. Add the customer email address before sending.');
   }
   function handleClick(event, ctx) {
     if (event.target.closest('#createOnboardingPack')) { createOnboardingPack(ctx); return true; }
@@ -341,6 +418,8 @@
     if (teamDone) { const item = rows(ctx.db, 'teamTasks').find(task => task.id === teamDone.dataset.teamDone); if (item && item.status !== 'done') { item.status = 'done'; item.completedAt = new Date().toISOString(); if (ctx.save()) { ctx.renderAll(); ctx.toast('Team task marked done.'); } } return true; }
     const teamDelete = event.target.closest('[data-team-delete]');
     if (teamDelete) { const item = rows(ctx.db, 'teamTasks').find(task => task.id === teamDelete.dataset.teamDelete); if (item && confirm('Delete this role-based team task?')) { ctx.db.teamTasks = rows(ctx.db, 'teamTasks').filter(task => task.id !== item.id); if (ctx.save()) { ctx.renderAll(); ctx.toast('Team task deleted.'); } } return true; }
+    const emailInvoice = event.target.closest('[data-email-invoice]');
+    if (emailInvoice) { prepareInvoiceEmailDraft(emailInvoice.dataset.emailInvoice, ctx.db, ctx); return true; }
     const button = event.target.closest('[data-print-invoice]');
     if (button) { printInvoice(button.dataset.printInvoice, ctx.db, ctx); return true; }
     const remove = event.target.closest('[data-delete-book-entry]');
@@ -355,6 +434,7 @@
   function handleSubmit(event, ctx) {
     const id = event.target?.id;
     if (id === 'bookkeepingForm') recordManualEntry(event, ctx);
+    else if (id === 'invoicePaymentLinkSettingsForm') recordInvoicePaymentLinks(event, ctx);
     else if (id === 'invoiceForm') recordInvoice(event, ctx);
     else if (id === 'paymentForm') recordPayment(event, ctx);
     else if (id === 'paperworkForm') recordDocument(event, ctx);
@@ -380,7 +460,7 @@
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length;
     event.preventDefault(); setTab(buttons[next]?.dataset.officeTab); buttons[next]?.focus(); return true;
   }
-  const api = { render, setTab, handleClick, handleSubmit, handleChange, handleTabClick, handleTabKeydown, calculateInvoiceStatus, calculateProjectBalance, calculateBookkeepingSummary, calculateTeamSummary, uniqueLeadRecords, onboardingSteps };
+  const api = { render, setTab, handleClick, handleSubmit, handleChange, handleTabClick, handleTabKeydown, calculateInvoiceStatus, calculateProjectBalance, calculateBookkeepingSummary, calculateTeamSummary, uniqueLeadRecords, onboardingSteps, normalizeCashAppLink, normalizeSquareLink, selectInvoicePaymentLinks, invoicePaymentLinks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.SotsBusinessSystems = api;
 })();

@@ -412,6 +412,173 @@
     $('#mailSubject').focus();
     ctx.toast(client?.email ? 'Invoice email draft prepared with the selected payment links. Review it before sending.' : 'Invoice email draft prepared. Add the customer email address before sending.');
   }
+  const growthKinds = ['Local visibility', 'Partner check-in', 'Review follow-up', 'Referral follow-up', 'Other'];
+  const entityCollections = { transaction: 'transactions', invoice: 'invoices', payment: 'payments', paperwork: 'documents', growthTask: 'growthTasks', teamTask: 'teamTasks' };
+  const own = (object, key) => Object.prototype.hasOwnProperty.call(object || {}, key);
+  const dataValue = (data, old, key, fallback = '') => own(data, key) ? data[key] : old?.[key] ?? fallback;
+  const result = (ok, message) => ({ ok, message });
+  function assistantSnapshotMatches(record, expectedSnapshot) {
+    return expectedSnapshot === '' || expectedSnapshot == null || JSON.stringify(record) === String(expectedSnapshot);
+  }
+  function assistantCommit(ctx, updates, successMessage) {
+    const before = Object.fromEntries(Object.keys(updates).map(key => [key, { had: own(ctx.db, key), value: ctx.db[key] }]));
+    for (const [key, value] of Object.entries(updates)) ctx.db[key] = value;
+    let saved = false;
+    try { saved = !!ctx.save(); } catch {}
+    if (!saved) {
+      for (const [key, state] of Object.entries(before)) {
+        if (state.had) ctx.db[key] = state.value;
+        else delete ctx.db[key];
+      }
+      return result(false, 'The record could not be saved. No changes were kept.');
+    }
+    ctx.renderAll();
+    ctx.toast(successMessage);
+    return result(true, successMessage);
+  }
+  function assistantSaveRecord(entity, data, ctx, id = '', expectedSnapshot = '') {
+    const collection = entityCollections[entity];
+    if (!collection || !ctx?.db || !data || typeof data !== 'object' || Array.isArray(data)) return result(false, 'Unsupported record type or invalid record data.');
+    const list = rows(ctx.db, collection), isUpdate = Boolean(id), old = isUpdate ? list.find(item => item.id === id) : null;
+    if (isUpdate && !old) return result(false, 'That record no longer exists. Refresh and try again.');
+    if (old && !assistantSnapshotMatches(old, expectedSnapshot)) return result(false, 'This record changed since it was opened. Refresh it before saving.');
+    const db = ctx.db, updates = {}, now = new Date().toISOString();
+    let record, message;
+    const keepCreated = () => old?.createdAt || now;
+    const optionalProject = projectId => !projectId || Boolean(projectFor(db, projectId));
+    if (entity === 'transaction') {
+      const type = String(dataValue(data, old, 'type')).trim(), category = String(dataValue(data, old, 'category')).trim();
+      const date = String(dataValue(data, old, 'date')).trim(), amount = amountOrNull(dataValue(data, old, 'amount'));
+      const description = String(dataValue(data, old, 'description')).trim(), projectId = String(dataValue(data, old, 'projectId')).trim();
+      const receiptDocumentId = String(dataValue(data, old, 'receiptDocumentId')).trim();
+      if (!['income', 'expense'].includes(type) || !categories[type].some(item => item[0] === category) || !date || amount === null || amount <= 0 || !description) return result(false, 'Choose a valid type and category, then enter a date, positive amount, and description.');
+      if (!optionalProject(projectId)) return result(false, 'The selected project no longer exists.');
+      if (receiptDocumentId && !rows(db, 'documents').some(item => item.id === receiptDocumentId)) return result(false, 'The selected receipt document no longer exists.');
+      record = { ...(old || {}), id: old?.id || ctx.uid(), type, category, date, amount, payee: String(dataValue(data, old, 'payee')).trim(), description, projectId, receiptDocumentId, createdAt: keepCreated() };
+      message = isUpdate ? 'Bookkeeping record updated.' : 'Bookkeeping record saved.';
+    } else if (entity === 'invoice') {
+      const projectId = String(dataValue(data, old, 'projectId')).trim(), project = projectFor(db, projectId);
+      const date = String(dataValue(data, old, 'date')).trim(), dueDate = String(dataValue(data, old, 'dueDate')).trim();
+      const amount = amountOrNull(dataValue(data, old, 'amount')), description = String(dataValue(data, old, 'description')).trim();
+      let number = String(dataValue(data, old, 'number')).trim();
+      if (!project || !date || amount === null || amount <= 0 || !description) return result(false, 'Choose a project and enter the invoice date, positive amount, and description.');
+      if (!number) { const sequence = list.length + 1; number = `SOTS-${date.replaceAll('-', '')}-${String(sequence).padStart(3, '0')}`; }
+      if (list.some(item => item.id !== old?.id && String(item.number || '').toLowerCase() === number.toLowerCase())) return result(false, 'That invoice number is already in use. Choose another number.');
+      const linkedPayments = rows(db, 'payments').filter(item => item.invoiceId === old?.id);
+      if (linkedPayments.some(item => item.projectId !== projectId)) return result(false, 'This invoice has a payment linked to a different project. Correct the payment link before changing the invoice.');
+      const linkedPaid = linkedPayments.reduce((sum, item) => sum + (amountOrNull(item.amount) ?? 0), 0);
+      if (amount + 0.005 < linkedPaid) return result(false, 'The invoice amount cannot be lower than its linked payments.');
+      let paymentLinks;
+      if (own(data, 'paymentLinks')) {
+        const cashRaw = String(data.paymentLinks?.cashApp ?? '').trim(), squareRaw = String(data.paymentLinks?.square ?? '').trim();
+        const cashApp = normalizeCashAppLink(cashRaw), square = normalizeSquareLink(squareRaw);
+        if (cashRaw && cashApp === null) return result(false, 'Enter a valid Cash App cashtag or cash.app link.');
+        if (squareRaw && square === null) return result(false, 'Enter a secure Square payment link from an allowed Square domain.');
+        paymentLinks = { cashApp: cashApp || '', square: square || '' };
+      } else if (old) paymentLinks = invoicePaymentLinks(old, db);
+      else paymentLinks = selectInvoicePaymentLinks(paymentSettingsFor(db), { cashApp: data.useCashApp === true, square: data.useSquare === true });
+      record = { ...(old || {}), id: old?.id || ctx.uid(), projectId, number, date, dueDate, amount, description, notes: String(dataValue(data, old, 'notes')).trim(), paymentLinks, createdAt: keepCreated() };
+      message = isUpdate ? 'Invoice updated.' : 'Invoice saved.';
+    } else if (entity === 'payment') {
+      const projectId = String(dataValue(data, old, 'projectId')).trim(), project = projectFor(db, projectId);
+      const invoiceId = String(dataValue(data, old, 'invoiceId')).trim(), amount = amountOrNull(dataValue(data, old, 'amount'));
+      const date = String(dataValue(data, old, 'date')).trim(), kind = String(dataValue(data, old, 'kind', 'payment')).trim();
+      const invoice = invoiceId ? rows(db, 'invoices').find(item => item.id === invoiceId) : null;
+      if (!project || !date || amount === null || amount <= 0 || !['payment', 'deposit'].includes(kind)) return result(false, 'Choose a project and enter a date, positive amount, and valid payment type.');
+      if (invoiceId && (!invoice || invoice.projectId !== projectId)) return result(false, 'The selected invoice does not match this project. Choose a matching invoice or no invoice.');
+      if (invoice) {
+        const otherPaid = rows(db, 'payments').filter(item => item.invoiceId === invoiceId && item.id !== old?.id).reduce((sum, item) => sum + (amountOrNull(item.amount) ?? 0), 0);
+        const invoiceAmount = amountOrNull(invoice.amount);
+        if (invoiceAmount !== null && amount > Math.max(0, invoiceAmount - otherPaid) + 0.005) return result(false, 'This payment exceeds the invoice balance. Review the amount or invoice first.');
+      }
+      const payments = rows(db, 'payments');
+      const paymentAmount = item => amountOrNull(item.amount) ?? 0;
+      const totalBase = target => amountOrNull(target.amountPaid) ?? amountOrNull(target.depositAmount) ?? payments.filter(item => item.projectId === target.id).reduce((sum, item) => sum + paymentAmount(item), 0);
+      const depositBase = target => amountOrNull(target.depositAmount) ?? payments.filter(item => item.projectId === target.id && item.kind === 'deposit').reduce((sum, item) => sum + paymentAmount(item), 0);
+      const oldProject = old ? projectFor(db, old.projectId) : null;
+      if (old && !oldProject) return result(false, 'The payment’s linked project no longer exists.');
+      const nextTotals = new Map();
+      if (oldProject) nextTotals.set(oldProject.id, { project: oldProject, paid: totalBase(oldProject) - paymentAmount(old), deposit: depositBase(oldProject) - (old.kind === 'deposit' ? paymentAmount(old) : 0) });
+      const targetState = nextTotals.get(project.id) || { project, paid: totalBase(project), deposit: depositBase(project) };
+      targetState.paid += amount;
+      if (kind === 'deposit') targetState.deposit += amount;
+      nextTotals.set(project.id, targetState);
+      for (const state of nextTotals.values()) {
+        state.paid = Math.round(state.paid * 100) / 100;
+        state.deposit = Math.round(state.deposit * 100) / 100;
+        if (state.paid < -0.005 || state.deposit < -0.005) return result(false, 'Project payment totals are inconsistent with this payment log; reconcile the project totals before editing it.');
+        const contract = amountOrNull(state.project.contractAmount);
+        if (contract !== null && state.paid > contract + 0.005) return result(false, 'This payment exceeds the known project balance. Review the project price and payment amount first.');
+      }
+      const nextProjects = rows(db, 'projects').map(item => {
+        const state = nextTotals.get(item.id);
+        if (!state) return item;
+        const paid = Math.max(0, state.paid), deposit = Math.max(0, state.deposit), contract = amountOrNull(item.contractAmount);
+        const paymentStatus = contract !== null && paid >= contract ? 'Paid' : paid <= 0 ? 'Unpaid' : deposit > 0 && paid <= deposit + 0.005 ? 'Deposit paid' : 'Partially paid';
+        const updated = { ...item, amountPaid: paid, paymentStatus };
+        if (own(item, 'depositAmount') || state.deposit > 0 || old?.kind === 'deposit' || kind === 'deposit') updated.depositAmount = deposit;
+        return updated;
+      });
+      record = { ...(old || {}), id: old?.id || ctx.uid(), projectId, invoiceId, amount, date, kind, method: String(dataValue(data, old, 'method', 'Other')).trim() || 'Other', description: String(dataValue(data, old, 'description')).trim(), category: 'Job payment', createdAt: keepCreated() };
+      updates.projects = nextProjects;
+      message = isUpdate ? 'Payment record updated; project totals were reconciled.' : 'Payment recorded in the project and bookkeeping totals.';
+    } else if (entity === 'paperwork') {
+      const title = String(dataValue(data, old, 'title')).trim(), category = String(dataValue(data, old, 'category', 'other')).trim(), date = String(dataValue(data, old, 'date')).trim();
+      const projectId = String(dataValue(data, old, 'projectId')).trim(), contactId = String(dataValue(data, old, 'contactId')).trim();
+      if (!title || !docKinds[category] || !date) return result(false, 'Enter a document name, valid type, and date.');
+      if (!optionalProject(projectId) || contactId && !contactFor(db, contactId)) return result(false, 'The selected project or contact no longer exists.');
+      record = { ...(old || {}), id: old?.id || ctx.uid(), title, category, date, expiresOn: String(dataValue(data, old, 'expiresOn')).trim(), projectId, contactId, notes: String(dataValue(data, old, 'notes')).trim(), createdAt: keepCreated() };
+      message = isUpdate ? 'Document record updated.' : 'Document record saved on this device.';
+    } else if (entity === 'growthTask' || entity === 'teamTask') {
+      const title = String(dataValue(data, old, 'title')).trim(), dueDate = String(dataValue(data, old, 'dueDate')).trim();
+      const status = String(dataValue(data, old, 'status', 'pending')).trim();
+      if (!title || !['pending', 'done'].includes(status)) return result(false, 'Enter a task title and choose a valid status.');
+      if (entity === 'growthTask') {
+        const kind = String(dataValue(data, old, 'kind', 'Other')).trim();
+        if (!growthKinds.includes(kind)) return result(false, 'Choose a valid growth action category.');
+        record = { ...(old || {}), id: old?.id || ctx.uid(), title: title.slice(0, 180), kind, dueDate, notes: String(dataValue(data, old, 'notes')).trim(), status, createdAt: keepCreated() };
+        if (status === 'done') record.completedAt = old?.completedAt || now; else delete record.completedAt;
+        message = isUpdate ? 'Growth action updated.' : 'Growth action saved.';
+      } else {
+        const role = String(dataValue(data, old, 'role')).trim(), category = String(dataValue(data, old, 'category')).trim();
+        if (!teamRoles.includes(role) || !teamCategories.includes(category)) return result(false, 'Choose a valid team role and category.');
+        record = { ...(old || {}), id: old?.id || ctx.uid(), title: title.slice(0, 180), role, category, dueDate, status, createdAt: keepCreated() };
+        if (status === 'done') record.completedAt = old?.completedAt || now; else delete record.completedAt;
+        message = isUpdate ? 'Team task updated.' : 'Role-based team task saved.';
+      }
+    }
+    if (!record.id || (!old && list.some(item => item.id === record.id))) return result(false, 'A unique record ID could not be created.');
+    updates[collection] = old ? list.map(item => item.id === old.id ? record : item) : [record, ...list];
+    return assistantCommit(ctx, updates, message);
+  }
+  function assistantDeleteRecord(entity, id, ctx, expectedSnapshot = '') {
+    const collection = entityCollections[entity];
+    if (!collection || !ctx?.db || !id) return result(false, 'Unsupported record type or missing record ID.');
+    const list = rows(ctx.db, collection), record = list.find(item => item.id === id);
+    if (!record) return result(false, 'That record no longer exists. Refresh and try again.');
+    if (!assistantSnapshotMatches(record, expectedSnapshot)) return result(false, 'This record changed since it was opened. Refresh it before deleting.');
+    const updates = { [collection]: list.filter(item => item.id !== id) };
+    let message = `${entity === 'paperwork' ? 'Document' : entity === 'growthTask' ? 'Growth action' : entity === 'teamTask' ? 'Team task' : entity === 'transaction' ? 'Bookkeeping record' : entity === 'invoice' ? 'Invoice' : 'Payment record'} deleted.`;
+    if (entity === 'invoice') {
+      updates.payments = rows(ctx.db, 'payments').map(item => item.invoiceId === id ? { ...item, invoiceId: '' } : item);
+      message = 'Invoice deleted; payment records were preserved and unlinked.';
+    } else if (entity === 'paperwork') {
+      updates.transactions = rows(ctx.db, 'transactions').map(item => item.receiptDocumentId === id ? { ...item, receiptDocumentId: '' } : item);
+    } else if (entity === 'payment') {
+      const project = projectFor(ctx.db, record.projectId);
+      if (!project) return result(false, 'The payment’s linked project no longer exists.');
+      const payments = rows(ctx.db, 'payments'), totalBase = amountOrNull(project.amountPaid) ?? amountOrNull(project.depositAmount) ?? payments.filter(item => item.projectId === project.id).reduce((sum, item) => sum + (amountOrNull(item.amount) ?? 0), 0);
+      const depositBase = amountOrNull(project.depositAmount) ?? payments.filter(item => item.projectId === project.id && item.kind === 'deposit').reduce((sum, item) => sum + (amountOrNull(item.amount) ?? 0), 0);
+      const paid = Math.round((totalBase - (amountOrNull(record.amount) ?? 0)) * 100) / 100;
+      const deposit = Math.round((depositBase - (record.kind === 'deposit' ? amountOrNull(record.amount) ?? 0 : 0)) * 100) / 100;
+      if (paid < -0.005 || deposit < -0.005) return result(false, 'Project payment totals are inconsistent with this payment log; reconcile the project totals before deleting it.');
+      const normalizedPaid = Math.max(0, paid), normalizedDeposit = Math.max(0, deposit), contract = amountOrNull(project.contractAmount);
+      const paymentStatus = contract !== null && normalizedPaid >= contract ? 'Paid' : normalizedPaid <= 0 ? 'Unpaid' : normalizedDeposit > 0 && normalizedPaid <= normalizedDeposit + 0.005 ? 'Deposit paid' : 'Partially paid';
+      updates.projects = rows(ctx.db, 'projects').map(item => item.id === project.id ? { ...item, amountPaid: normalizedPaid, paymentStatus, ...(own(item, 'depositAmount') || record.kind === 'deposit' ? { depositAmount: normalizedDeposit } : {}) } : item);
+      message = 'Payment record deleted; project payment totals were reconciled.';
+    }
+    return assistantCommit(ctx, updates, message);
+  }
   function handleClick(event, ctx) {
     if (event.target.closest('#createOnboardingPack')) { createOnboardingPack(ctx); return true; }
     const teamDone = event.target.closest('[data-team-done]');
@@ -460,7 +627,7 @@
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length;
     event.preventDefault(); setTab(buttons[next]?.dataset.officeTab); buttons[next]?.focus(); return true;
   }
-  const api = { render, setTab, handleClick, handleSubmit, handleChange, handleTabClick, handleTabKeydown, calculateInvoiceStatus, calculateProjectBalance, calculateBookkeepingSummary, calculateTeamSummary, uniqueLeadRecords, onboardingSteps, normalizeCashAppLink, normalizeSquareLink, selectInvoicePaymentLinks, invoicePaymentLinks };
+  const api = { render, setTab, handleClick, handleSubmit, handleChange, handleTabClick, handleTabKeydown, calculateInvoiceStatus, calculateProjectBalance, calculateBookkeepingSummary, calculateTeamSummary, uniqueLeadRecords, onboardingSteps, normalizeCashAppLink, normalizeSquareLink, selectInvoicePaymentLinks, invoicePaymentLinks, assistantSaveRecord, assistantDeleteRecord };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.SotsBusinessSystems = api;
 })();

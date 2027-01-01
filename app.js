@@ -635,11 +635,65 @@
       {name:'cashApp',label:'Cash App $Cashtag or link',placeholder:'$YourCashtag or https://cash.app/$…'},
       {name:'square',label:'Square payment link',type:'url',placeholder:'https://square.link/u/…'}
     ],
+    transaction:[
+      {name:'type',label:'Record type',type:'select',options:()=>[['expense','Expense'],['income','Income']]},
+      {name:'category',label:'Category',type:'select',options:()=>[['materials','Materials'],['subcontractor-labor','Subcontractor labor'],['tools-supplies','Tools & supplies'],['vehicle','Vehicle / travel'],['insurance','Insurance'],['permits','Permits & licenses'],['fees','Fees & services'],['utilities','Utilities'],['other-expense','Other expense'],['other-income','Other business income'],['refund','Refund / reimbursement']]},
+      {name:'date',label:'Date',type:'date',required:true},
+      {name:'amount',label:'Amount ($)',type:'number',min:0.01,step:0.01,required:true},
+      {name:'payee',label:'Payee / source'},
+      {name:'description',label:'Description',required:true},
+      {name:'projectId',label:'Related project',type:'select',options:()=>db.projects.map(p=>[p.id,p.title]),empty:'No project linked'},
+      {name:'receiptDocumentId',label:'Receipt document',type:'select',options:()=>db.documents.map(item=>[item.id,item.title||'Document']),empty:'No receipt linked'}
+    ],
+    invoice:[
+      {name:'projectId',label:'Project',type:'select',options:()=>db.projects.map(p=>[p.id,p.title]),empty:'Choose a project',required:true},
+      {name:'number',label:'Invoice number'},
+      {name:'date',label:'Invoice date',type:'date',required:true},
+      {name:'dueDate',label:'Due date',type:'date'},
+      {name:'amount',label:'Amount due ($)',type:'number',min:0.01,step:0.01,required:true},
+      {name:'description',label:'Description / scope',required:true},
+      {name:'notes',label:'Terms / notes',type:'textarea'},
+      {name:'cashApp',label:'Cash App link on this invoice'},
+      {name:'square',label:'Square link on this invoice',type:'url'}
+    ],
+    payment:[
+      {name:'projectId',label:'Project',type:'select',options:()=>db.projects.map(p=>[p.id,p.title]),empty:'Choose a project',required:true},
+      {name:'invoiceId',label:'Invoice',type:'select',options:()=>db.invoices.map(item=>[item.id,`${item.number||'Invoice'} · ${project(item.projectId)?.title||'Project'}`]),empty:'No invoice linked'},
+      {name:'kind',label:'Payment type',type:'select',options:()=>[['payment','Payment'],['deposit','Deposit']]},
+      {name:'amount',label:'Amount received ($)',type:'number',min:0.01,step:0.01,required:true},
+      {name:'date',label:'Date received',type:'date',required:true},
+      {name:'method',label:'Method',type:'select',options:()=>[['Cash','Cash'],['Check','Check'],['Card (record only)','Card (record only)'],['Bank transfer','Bank transfer'],['Other','Other']]},
+      {name:'description',label:'Reference / note'}
+    ],
+    paperwork:[
+      {name:'title',label:'Document name',required:true},
+      {name:'category',label:'Type',type:'select',options:()=>[['agreement','Customer agreement'],['subcontractor','Subcontractor form'],['insurance','Insurance / certificate'],['permit','Permit / inspection'],['receipt','Receipt'],['warranty','Warranty document'],['tax','Tax / bookkeeping record'],['other','Other business document']]},
+      {name:'date',label:'Document date',type:'date',required:true},
+      {name:'expiresOn',label:'Expiration / renewal date',type:'date'},
+      {name:'projectId',label:'Related project',type:'select',options:()=>db.projects.map(p=>[p.id,p.title]),empty:'Business-wide / no project'},
+      {name:'contactId',label:'Related contact',type:'select',options:()=>db.contacts.map(c=>[c.id,`${c.name} · ${c.role}`]),empty:'No contact linked'},
+      {name:'notes',label:'Notes',type:'textarea'}
+    ],
+    growthTask:[
+      {name:'title',label:'Action',required:true},
+      {name:'kind',label:'Category',type:'select',options:()=>[['Local visibility','Local visibility'],['Partner check-in','Partner check-in'],['Review follow-up','Review follow-up'],['Referral follow-up','Referral follow-up'],['Other','Other']]},
+      {name:'dueDate',label:'Due date',type:'date'},
+      {name:'notes',label:'Notes',type:'textarea'},
+      {name:'status',label:'Status',type:'select',options:()=>[['pending','Open'],['done','Done']]}
+    ],
+    teamTask:[
+      {name:'title',label:'Task',required:true},
+      {name:'category',label:'Type',type:'select',options:()=>[['Onboarding','Onboarding'],['Safety & training','Safety & training'],['Job readiness','Job readiness'],['Office process','Office process'],['Other','Other']]},
+      {name:'role',label:'Role',type:'select',options:()=>[['Installer','Installer'],['Helper','Helper'],['Office','Office'],['Project lead','Project lead'],['All roles','All roles']]},
+      {name:'dueDate',label:'Due date',type:'date'},
+      {name:'status',label:'Status',type:'select',options:()=>[['pending','Open'],['done','Done']]}
+    ],
   };
   function fieldHTML(f,value=''){
     if(f.type==='section')return `<div class="dialog-section-title"><b>${esc(f.label)}</b>${f.note?`<small>${esc(f.note)}</small>`:''}</div>`;
     const req=f.required?'required':'';const id=`field-${f.name}`;let input='';
-    if(f.type==='select'){
+    if(f.type==='checkbox')input=`<input id="${id}" name="${f.name}" type="checkbox" value="on" ${value===true||value==='on'||value==='true'?'checked':''}>`;
+    else if(f.type==='select'){
       const opts=typeof f.options==='function'?f.options():(f.options||[]);
       input=`<select id="${id}" name="${f.name}" ${req}>${f.empty?`<option value="">${esc(f.empty)}</option>`:''}${opts.map(o=>`<option value="${esc(o[0])}" ${String(value)===String(o[0])?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`;
     }else if(f.type==='textarea')input=`<textarea id="${id}" name="${f.name}" placeholder="${esc(f.placeholder||'')}" ${req}>${esc(value)}</textarea>`;
@@ -679,13 +733,21 @@
     $('#dialogFields').innerHTML=groups.map((g,i)=>`<section class="edit-tab-panel" id="dialogPanel-${i}" role="tabpanel" aria-labelledby="dialogTab-${i}" data-edit-panel="${i}" ${i?'hidden':''}>${g.fields.map(f=>fieldHTML(f,record[f.name]??(f.name==='shape'?'rectangle':''))).join('')}</section>`).join('');
   }
   function openDialog(kind,id='',opts={}){
-    const storedEstimate=opts.projectId?project(opts.projectId)?.estimates?.find((item,index)=>opts.estimateId?item.id===opts.estimateId:index===Number(opts.estimateIndex)):null;currentDialog={kind,id,opts,savedEstimateSnapshot:storedEstimate?JSON.stringify(storedEstimate):null,recordSnapshot:opts.record?JSON.stringify(opts.record):null};const config={project:['PROJECT','Project details'],contact:['CONTACT','Contact details'],event:['SCHEDULE','Calendar event'],room:['LAYOUT','Room measurements'],email:['EMAIL NOTE','Communication log'],line:['MATERIAL','Estimate material item'],crew:['CREW SUPPLY','Crew-list item'],estimate:['ESTIMATE','Saved estimate details'],paymentSettings:['PAYMENT LINKS','Default invoice payment links']}[kind];
+    const storedEstimate=opts.projectId?project(opts.projectId)?.estimates?.find((item,index)=>opts.estimateId?item.id===opts.estimateId:index===Number(opts.estimateIndex)):null;currentDialog={kind,id,opts,savedEstimateSnapshot:storedEstimate?JSON.stringify(storedEstimate):null,recordSnapshot:opts.record?JSON.stringify(opts.record):null};const config={project:['PROJECT','Project details'],contact:['CONTACT','Contact details'],event:['SCHEDULE','Calendar event'],room:['LAYOUT','Room measurements'],email:['EMAIL NOTE','Communication log'],line:['MATERIAL','Estimate material item'],crew:['CREW SUPPLY','Crew-list item'],estimate:['ESTIMATE','Saved estimate details'],paymentSettings:['PAYMENT LINKS','Default invoice payment links'],transaction:['BOOKKEEPING','Bookkeeping record'],invoice:['INVOICE','Invoice'],payment:['PAYMENT','Payment record'],paperwork:['DOCUMENT','Document record'],growthTask:['GROWTH','Growth action'],teamTask:['TEAM TASK','Team task']}[kind];
     $('#dialogEyebrow').textContent=config[0];$('#dialogTitle').textContent=id?`Edit ${config[1].toLowerCase()}`:`Add ${config[1].toLowerCase()}`;
     let record={};if(kind==='project')record=project(id)||{};if(kind==='contact')record=contact(id)||{};if(kind==='event')record=db.events.find(e=>e.id===id)||{};
     if(kind==='room')record=opts.record||{surfaceType:'floor',shape:'rectangle'};if(kind==='email')record=opts.record||{};if(kind==='line')record=opts.record||{unit:'sq ft',qty:1,price:0};if(kind==='crew')record=opts.record||{qty:1,unit:'each'};if(kind==='estimate')record=opts.record||{};if(kind==='paymentSettings')record=opts.record||db.invoicePaymentSettings||{};
+    if(['transaction','invoice','payment','paperwork','growthTask','teamTask'].includes(kind))record=opts.record||{};
+    if(kind==='invoice'&&opts.record)record={...opts.record,cashApp:opts.record.paymentLinks?.cashApp||'',square:opts.record.paymentLinks?.square||''};
     if(kind==='project'&&!id){record={status:'Measure scheduled',materialPayer:'',plannedDate:'',floorType:''};}
     if(kind==='contact'&&!id)record={role:opts.role||'Lead',followup:''};
     if(kind==='event'&&!id)record={kind:'measure',date:todayISO(),time:'',projectId:opts.projectId||'',location:''};
+    if(kind==='transaction'&&!id)record={type:'expense',category:'other-expense',date:todayISO(),projectId:opts.projectId||'',receiptDocumentId:''};
+    if(kind==='invoice'&&!id)record={projectId:opts.projectId||'',date:todayISO(),dueDate:'',cashApp:window.SotsBusinessSystems?.normalizeCashAppLink(db.invoicePaymentSettings?.cashApp)||'',square:window.SotsBusinessSystems?.normalizeSquareLink(db.invoicePaymentSettings?.square)||''};
+    if(kind==='payment'&&!id)record={projectId:opts.projectId||'',invoiceId:'',kind:'payment',amount:'',date:todayISO(),method:'Cash'};
+    if(kind==='paperwork'&&!id)record={category:'other',date:todayISO(),projectId:opts.projectId||'',contactId:''};
+    if(kind==='growthTask'&&!id)record={kind:'Other',dueDate:'',status:'pending'};
+    if(kind==='teamTask'&&!id)record={category:'Other',role:'All roles',dueDate:'',status:'pending'};
     currentDialog.snapshot=id?JSON.stringify(fields[kind].map(f=>record[f.name]??'')):'';
     buildEditDialogTabs(kind,record);
     const dlg=$('#appDialog');dlg.showModal();
@@ -694,6 +756,12 @@
   }
   function saveDialog(ev){
     ev.preventDefault();if(!currentDialog)return;const {kind,id,opts}=currentDialog;if(currentDialog.conflict){toast('This record changed in another tab. Copy your edits, then reopen it.');return;}const dialogForm=$('#dialogForm'),invalid=dialogForm.querySelector('input:invalid,select:invalid,textarea:invalid');if(invalid){const panel=invalid.closest('[data-edit-panel]');if(panel)setEditDialogTab(Number(panel.dataset.editPanel));invalid.reportValidity();return;}const form=new FormData(dialogForm);const obj={};for(const f of fields[kind])if(f.name)obj[f.name]=form.get(f.name)||'';
+    if(['transaction','invoice','payment','paperwork','growthTask','teamTask'].includes(kind)){
+      if(kind==='invoice')obj.paymentLinks={cashApp:String(obj.cashApp||'').trim(),square:String(obj.square||'').trim()};
+      const result=window.SotsBusinessSystems?.assistantSaveRecord(kind,obj,businessContext(),id||'',currentDialog.recordSnapshot||'');
+      if(!result?.ok){toast(result?.message||'This record could not be saved. Review its fields and try again.');return;}
+      $('#appDialog').close();currentDialog=null;renderAll();toast(result.message||'Saved to this browser.');return;
+    }
     if(kind==='project'){
       obj.area=Number(obj.area)||0;obj.clientName=obj.clientName.trim();for(const key of ['contractAmount','actualMaterialCost','actualLaborCost','depositAmount','amountPaid','laborCollected','laborSharePaid'])obj[key]=obj[key]===''?'':Math.max(0,Number(obj[key])||0);
       if(obj.depositAmount!==''&&(obj.amountPaid===''||obj.depositAmount>obj.amountPaid)){toast('Enter total received including the deposit; it cannot be less than the deposit.');return;}
@@ -903,12 +971,20 @@
     const choices=(records||[]).slice(0,8).map(item=>({label:`${item.label}${item.context?` · ${item.context}`:''}`,operation:intent.operation,entity:item.entity,id:item.id,parentId:item.parentId,index:item.index,stage:item.stage||'',question}));
     return {text:`${message}${choices.length?' Choose a record below:':''}`,choices};
   }
-  function assistantOpenBusinessForm(entity,question){
-    const routes={transaction:['bookkeeping','#bookkeepingForm','bookkeeping record'],invoice:['payments','#invoiceForm','invoice'],payment:['payments','#paymentForm','payment record'],paperwork:['paperwork','#paperworkForm','document record'],growthTask:['growth','#growthTaskForm','growth action'],teamTask:['team','#teamTaskForm','team task'],paymentSettings:['payments','#invoicePaymentLinkSettingsForm','payment links']};
-    const route=routes[entity];if(!route)return {text:`I can’t create that record type from the assistant yet.`};
-    window.SotsBusinessSystems?.setTab(route[0]);switchView('office');const form=$(route[1]);
-    if(form){const schema=Array.from(form.elements).filter(control=>control.name).map(control=>({name:control.name,label:control.closest('label')?.childNodes?.[0]?.textContent?.trim()||control.name}));assistantApplyValuesToForm(form,schema,question);form.scrollIntoView({behavior:'smooth',block:'center'});}
-    return {text:`I opened the ${route[2]} form. Any clearly stated field=value details were filled in; review everything and submit the form yourself.`,view:'office',officeTab:route[0]};
+  function assistantOpenBusinessForm(entity,question,projectId=''){
+    const defaults={
+      transaction:{type:'expense',category:'other-expense',date:todayISO(),projectId,receiptDocumentId:''},
+      invoice:{projectId,date:todayISO(),dueDate:'',cashApp:window.SotsBusinessSystems?.normalizeCashAppLink(db.invoicePaymentSettings?.cashApp)||'',square:window.SotsBusinessSystems?.normalizeSquareLink(db.invoicePaymentSettings?.square)||''},
+      payment:{projectId,invoiceId:'',kind:'payment',date:todayISO(),method:'Cash'},
+      paperwork:{category:'other',date:todayISO(),projectId,contactId:''},
+      growthTask:{kind:'Other',dueDate:'',status:'pending'},
+      teamTask:{category:'Other',role:'All roles',dueDate:'',status:'pending'}
+    };
+    const labels={transaction:'bookkeeping record',invoice:'invoice',payment:'payment record',paperwork:'document record',growthTask:'growth action',teamTask:'team task'};
+    if(!defaults[entity])return {text:`I can’t create that record type from the assistant yet.`};
+    openDialog(entity,'',{projectId,record:defaults[entity]});
+    const applied=assistantApplyDialogValues(entity,question);
+    return {text:`The ${labels[entity]} form is open in the assistant. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and tap Save; the app’s existing checks still apply.`};
   }
   function assistantCreateRecord(intent,question,forcedTarget=null){
     const projectTarget=forcedTarget?.entity==='project'?forcedTarget:assistantResolveTarget('project',question).target;
@@ -938,11 +1014,12 @@
     if(intent.entity==='crewSupply'&&lastEstimate){openDialog('crew');const applied=assistantApplyDialogValues('crew',question);return {text:`The crew-supply form for the current estimate is open. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and save the item, then save the estimate to the project.`};}
     if(intent.entity==='crewSupply'&&projectTarget){openDialog('crew','',{projectId:projectTarget.id});const applied=assistantApplyDialogValues('crew',question);return {text:`The crew-supply form for “${projectTarget.record.title}” is open. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review and save the item.`};}
     if(intent.entity==='crewSupply'&&db.projects.length)return assistantChoices({operation:'createCrewForProject',entity:'project'},question,assistantTargetRecords('project'),'Choose the project that should hold this crew supply.');
-    if(intent.entity==='paymentSettings'){openDialog('paymentSettings','settings',{record:db.invoicePaymentSettings||{}});const applied=assistantApplyDialogValues('paymentSettings',question);return {text:`The default invoice payment links form is open here. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review the links and tap Save; Cash App and Square domains are validated before saving.`};}
+    if(intent.entity==='paymentSettings'){openDialog('paymentSettings','settings',{record:db.invoicePaymentSettings||{}});const applied=assistantApplyDialogValues('paymentSettings',question);return {text:`The default invoice payment links form is open in the assistant. ${applied.length?`I filled: ${applied.join(', ')}. `:''}Review the links and tap Save; Cash App and Square domains are validated before saving.`};}
     if(intent.entity==='estimate')return {text:'A new estimate requires its project, measurements, material payer, and product choices. I’m keeping you on this page; tell me the project name and the details you want to enter, or use the Estimates page to build the pricing calculation.'};
-    return assistantOpenBusinessForm(intent.entity,question);
+    return assistantOpenBusinessForm(intent.entity,question,projectTarget?.id||'');
   }
   function assistantDeleteTarget(intent,target){
+    const entity=intent.entity;
     if(intent.entity==='project')return deleteThing('project',target.id);
     if(intent.entity==='contact')return deleteThing('contact',target.id);
     if(intent.entity==='event')return deleteThing('event',target.id);
@@ -969,9 +1046,12 @@
       p.crewItems=items.filter(entry=>entry!==item);for(const estimate of p.estimates||[])if(Array.isArray(estimate.crewItems))estimate.crewItems=structuredClone(p.crewItems);
       if(!save())return false;renderAll();toast('Crew supply removed.');return true;
     }
-    if(intent.entity==='transaction'||intent.entity==='teamTask'){
-      const attr=intent.entity==='transaction'?'data-delete-book-entry':'data-team-delete';const button=$$(`[${attr}]`).find(item=>item.dataset[intent.entity==='transaction'?'deleteBookEntry':'teamDelete']===target.id);if(!button)return false;
-      button.click();return !(intent.entity==='transaction'?db.transactions:db.teamTasks).some(item=>item.id===target.id);
+    if(['transaction','invoice','payment','paperwork','growthTask','teamTask'].includes(entity)){
+      const label=({transaction:'bookkeeping record',invoice:'invoice',payment:'payment record',paperwork:'document record',growthTask:'growth action',teamTask:'team task'})[entity];
+      const consequence=entity==='invoice'?' Linked payment records will be kept but unlinked.':entity==='paperwork'?' Any bookkeeping receipt links to this document will be cleared.':entity==='payment'?' The project’s received and deposit totals will be recalculated.':'';
+      if(!confirm(`Delete ${label} “${target.label}”?${consequence}`))return false;
+      const result=window.SotsBusinessSystems?.assistantDeleteRecord(entity,target.id,businessContext(),JSON.stringify(target.record));
+      return !!result?.ok;
     }
     return false;
   }
@@ -1018,6 +1098,10 @@
     if(entity==='room'){openDialog('room',target.id,{projectId:target.parentId,id:target.id,record:target.record});const applied=assistantApplyDialogValues('room',question);return {text:`The edit form for “${target.label}” under “${target.context.split(' · ')[0]}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review measurements and tap Save.`};}
     if(entity==='estimate'){if(assistantActiveEstimateIsDirtyFor(target.parentId,target.record))return {text:'I left the saved estimate unchanged because its active draft has unsaved changes. Save or discard that draft before editing saved details.'};openDialog('estimate','assistant-edit',{projectId:target.parentId,estimateId:target.id,estimateIndex:target.index,record:target.record});const applied=assistantApplyDialogValues('estimate',question);return {text:`The saved-estimate edit form for “${target.label}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review and tap Save. Approval-status changes remain in the estimate’s guarded approval flow.`};}
     if(entity==='paymentSettings'){openDialog('paymentSettings','settings',{record:target.record});const applied=assistantApplyDialogValues('paymentSettings',question);return {text:`The default invoice payment links form is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review and tap Save; Cash App and Square domains are validated before saving.`};}
+    if(['transaction','invoice','payment','paperwork','growthTask','teamTask'].includes(entity)){
+      openDialog(entity,target.id,{record:target.record,projectId:target.parentId});const applied=assistantApplyDialogValues(entity,question);
+      return {text:`The edit form for “${target.label}” is open in the assistant. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review and tap Save; linked records and payment totals are checked before applying changes.`};
+    }
     if(entity==='materialLine'){const estimate=project(target.parentId)?.estimates?.find((item,index)=>target.estimateId?item.id===target.estimateId:index===target.estimateIndex);if(assistantActiveEstimateIsDirtyFor(target.parentId,estimate))return {text:'I left the saved estimate unchanged because its active draft has unsaved changes. Save or discard that draft before editing saved lines.'};openDialog('line','assistant-edit',{projectId:target.parentId,estimateId:target.estimateId,estimateIndex:target.estimateIndex,itemIndex:target.index,editId:target.id,record:target.record});const applied=assistantApplyDialogValues('line',question);return {text:`The material-line edit form for “${target.label}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review and tap Save.`};}
     if(entity==='crewSupply'){openDialog('crew','assistant-edit',{projectId:target.parentId,itemIndex:target.index,editId:target.id,record:target.record});const applied=assistantApplyDialogValues('crew',question);return {text:`The crew-supply edit form for “${target.label}” is open here. ${applied.length?`I staged: ${applied.join(', ')}. `:''}Review and tap Save.`};}
     return {text:`The app currently has no edit form for ${entity} records, so I left the record unchanged.`};

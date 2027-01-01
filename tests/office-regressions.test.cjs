@@ -50,15 +50,15 @@ test('linked project context is shown in partners and linked schedule events wit
 });
 
 test('local-only app scripts and static assets are cache-busted', () => {
-  assert.match(html, /app\.js\?v=company-os-20270102-assistant-v1/);
-  assert.match(html, /styles\.css\?v=company-os-20270102-assistant-v1/);
+  assert.match(html, /app\.js\?v=company-os-20270102-assistant-v2/);
+  assert.match(html, /styles\.css\?v=company-os-20270102-assistant-v2/);
   assert.match(html, /ui-overhaul\.css\?v=sots-contractor-20261231-v2/);
   assert.match(html, /business-migrations\.js\?v=sots-local-migrations-20261231-v2/);
   assert.match(html, /pricing-data\.js\?v=company-os-20261231-v2/);
-  assert.match(html, /business-systems\.js\?v=company-os-20270101-v5/);
-  assert.match(html, /company-assistant\.js\?v=company-os-20270102-assistant-v1/);
+  assert.match(html, /business-systems\.js\?v=company-os-20270102-v6/);
+  assert.match(html, /company-assistant\.js\?v=company-os-20270102-assistant-v2/);
   assert.match(html, /job-message\.js\?v=office-job-message-20261230-v3/);
-  assert.match(serviceWorker, /sots-flooring-company-os-v13/);
+  assert.match(serviceWorker, /sots-flooring-company-os-v14/);
   assert.doesNotMatch(html, /drive-sync\.js|gmail-integration\.js|drive-config\.js/);
 });
 
@@ -292,6 +292,42 @@ test('assistant edit and delete actions stay in place, clarify targets, and reus
   assert.match(app, /dataset\.assistantQuestion/);
   assert.match(app, /normalizeCashAppLink\(cashRaw\)/);
   assert.match(app, /normalizeSquareLink\(squareRaw\)/);
+});
+
+test('assistant creates, edits, saves, and deletes business records through in-place dialogs and guarded APIs', () => {
+  const createFlow = app.slice(app.indexOf('function assistantOpenBusinessForm'), app.indexOf('function assistantDeleteTarget'));
+  const deleteFlow = app.slice(app.indexOf('function assistantDeleteTarget'), app.indexOf('function assistantPerformAction'));
+  const actionFlow = app.slice(app.indexOf('function assistantPerformAction'), app.indexOf('function askCompanyAssistant'));
+  for (const kind of ['transaction', 'invoice', 'payment', 'paperwork', 'growthTask', 'teamTask']) {
+    assert.match(createFlow, new RegExp(`${kind}:\\{`), `${kind} has an assistant create dialog default`);
+    assert.match(actionFlow, new RegExp(`\\['transaction','invoice','payment','paperwork','growthTask','teamTask'\\]`));
+  }
+  assert.match(createFlow, /openDialog\(entity,'',\{projectId,record:defaults\[entity\]\}\)/);
+  assert.doesNotMatch(createFlow, /switchView\('office'\)|setTab\(/, 'record creation must not navigate to Back office');
+  assert.match(actionFlow, /openDialog\(entity,target\.id,\{record:target\.record,projectId:target\.parentId\}\)/);
+  assert.match(app, /assistantSaveRecord\(kind,obj,businessContext\(\),id\|\|'',currentDialog\.recordSnapshot\|\|''\)/);
+  assert.match(deleteFlow, /if\(!confirm\(`Delete \$\{label\}/);
+  assert.match(deleteFlow, /Linked payment records will be kept but unlinked/);
+  assert.match(deleteFlow, /project’s received and deposit totals will be recalculated/);
+  assert.match(app, /assistantDeleteRecord\(entity,target\.id,businessContext\(\),JSON\.stringify\(target\.record\)\)/);
+});
+
+test('assistant delete handler confirms and passes each business entity and snapshot to its API', () => {
+  const deleteFlow = app.slice(app.indexOf('function assistantDeleteTarget'), app.indexOf('function assistantPerformAction'));
+  const calls = [], prompts = [];
+  const sandbox = { confirm: message => { prompts.push(message); return true; }, businessContext: () => ({ marker: true }), window: { SotsBusinessSystems: { assistantDeleteRecord: (...args) => { calls.push(args); return { ok: true }; } } } };
+  vm.runInNewContext(`${deleteFlow};globalThis.run=assistantDeleteTarget;`, sandbox);
+  for (const entity of ['transaction', 'invoice', 'payment', 'paperwork', 'growthTask', 'teamTask']) {
+    const target = { id: `id-${entity}`, label: 'sample', record: { id: `id-${entity}` } };
+    assert.equal(sandbox.run({ entity }, target), true);
+    assert.equal(calls.at(-1)[0], entity);
+    assert.equal(calls.at(-1)[1], target.id);
+    assert.equal(calls.at(-1)[3], JSON.stringify(target.record));
+  }
+  assert.equal(prompts.length, 6);
+  sandbox.confirm = () => false;
+  assert.equal(sandbox.run({ entity: 'invoice' }, { id: 'no', label: 'sample', record: {} }), false);
+  assert.equal(calls.length, 6);
 });
 
 test('saved estimate assistant line changes recalculate stored totals for the material payer', () => {

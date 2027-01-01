@@ -1,15 +1,15 @@
 'use strict';
 
-const CACHE_NAME = 'sots-flooring-company-os-v13';
+const CACHE_NAME = 'sots-flooring-company-os-v14';
 const APP_SHELL = [
-  './', './index.html', './styles.css?v=company-os-20270102-assistant-v1',
+  './', './index.html', './styles.css?v=company-os-20270102-assistant-v2',
   './ui-overhaul.css?v=sots-contractor-20261231-v2', './access-gate.js',
   './pricing-data.js?v=company-os-20261231-v2',
   './job-message.js?v=office-job-message-20261230-v3',
   './business-migrations.js?v=sots-local-migrations-20261231-v2',
-  './business-systems.js?v=company-os-20270101-v5',
-  './company-assistant.js?v=company-os-20270102-assistant-v1',
-  './app.js?v=company-os-20270102-assistant-v1', './logo.webp', './manifest.webmanifest',
+  './business-systems.js?v=company-os-20270102-v6',
+  './company-assistant.js?v=company-os-20270102-assistant-v2',
+  './app.js?v=company-os-20270102-assistant-v2', './logo.webp', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png'
 ];
 const STATIC_PATHS = [
